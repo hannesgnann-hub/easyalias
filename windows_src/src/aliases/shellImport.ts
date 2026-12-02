@@ -22,8 +22,8 @@ export function renderImportModal() {
   const allSelected = candidates.every((candidate) => state.selectedImportIds.has(candidate.id));
 
   return `
-    <section class="modal-layer" role="presentation">
-      <form class="modal-card import-card" id="import-form" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <section class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="import-title" data-dialog="shell-import">
+      <form class="modal-card import-card" id="import-form">
         <div class="modal-title">
           <div>
             <p class="eyebrow">${state.manualImportOpen ? "Import Aliases" : "First Start"}</p>
@@ -36,7 +36,7 @@ export function renderImportModal() {
           EasyAlias found simple .cmd or .bat aliases in user-owned PATH folders. Selected files become Custom Commands and move only after a backup is created.
         </p>
 
-        ${state.importError ? `<p class="modal-error">${escapeHtml(state.importError)}</p>` : ""}
+        ${state.importError ? `<p class="modal-error" data-announce="assertive">${escapeHtml(state.importError)}</p>` : ""}
 
         <label class="import-select-all">
           <input type="checkbox" name="import-all" ${allSelected ? "checked" : ""} ${state.importBusy ? "disabled" : ""} />

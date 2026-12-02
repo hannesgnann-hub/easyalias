@@ -137,8 +137,8 @@ export function renderAutomationRun() {
   const successful = state.automationRun.steps.filter((step) => step.status === "success").length;
 
   return `
-    <section class="modal-layer" role="presentation">
-      <section class="modal-card automation-runner" role="dialog" aria-modal="true" aria-labelledby="automation-run-title">
+    <section class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="automation-run-title" data-dialog="automation-run">
+      <section class="modal-card automation-runner">
         <div class="modal-title">
           <div>
             <p class="eyebrow">${state.automationRun.running ? "Running" : state.automationRun.error ? "Run stopped" : "Completed"}</p>
@@ -147,7 +147,12 @@ export function renderAutomationRun() {
           <span class="automation-progress">${successful} / ${automation.steps.length}</span>
         </div>
         <p class="automation-run-path"><i data-lucide="folder-open"></i><code>${escapeHtml(automation.path)}</code></p>
-        ${state.automationRun.error ? `<p class="modal-error">${escapeHtml(state.automationRun.error)}</p>` : ""}
+        ${state.automationRun.error ? `<p class="modal-error" data-announce="assertive">${escapeHtml(state.automationRun.error)}</p>` : ""}
+        ${
+          !state.automationRun.running && !state.automationRun.error
+            ? `<p class="visually-hidden" data-announce="polite">${escapeHtml(automation.name)} completed: ${successful} of ${automation.steps.length} steps succeeded.</p>`
+            : ""
+        }
         <div class="automation-run-list">
           ${automation.steps
             .map((step, index) => {

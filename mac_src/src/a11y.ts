@@ -42,7 +42,8 @@ const IDENTITY_ATTRIBUTES = [
   "data-trigger-kind",
   "data-topic",
   "data-step",
-  "data-setting"
+  "data-setting",
+  "data-terminal-id"
 ];
 
 const FOCUSABLE =
@@ -59,7 +60,8 @@ const DIALOG_CLOSE =
 const POPOVER_TOGGLES =
   '[data-automation-action="toggle-group-picker"][aria-expanded="true"], ' +
   '[data-automation-action="toggle-hotkey-picker"][aria-expanded="true"], ' +
-  '[data-automation-action="toggle-editor-group-picker"][aria-expanded="true"]';
+  '[data-automation-action="toggle-editor-group-picker"][aria-expanded="true"], ' +
+  '[data-automation-action="toggle-terminal-picker"][aria-expanded="true"]';
 
 let lastDialogKey: string | null = null;
 let focusBeforeDialog: FocusDescriptor | null = null;

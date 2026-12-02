@@ -28,6 +28,7 @@ import { aliasSuggestions } from "./aliases/suggestions";
 import { renderTrashDialog } from "./aliases/trash";
 import { renderAutomationsView } from "./automations/view";
 import { actionLabels, redditUrl, repoUrl, sponsorUrl, websiteUrl, marketplaceUrl } from "./constants";
+import { replaceAppHtml } from "./a11y";
 import { appElement } from "./dom";
 import { bindEvents } from "./events";
 import { escapeHtml } from "./html";
@@ -63,7 +64,7 @@ export function render() {
     suggestionPageStart + suggestionPageSize
   );
 
-  appElement.innerHTML = `
+  replaceAppHtml(`
     <section class="shell">
       <header class="topbar">
         <div>
@@ -164,8 +165,8 @@ export function render() {
             </aside>`
       }
 
-      ${state.notice ? `<div class="message-banner notice" role="status"><span>${escapeHtml(state.notice)}</span><button class="message-dismiss" type="button" title="Dismiss message" aria-label="Dismiss message" data-action="dismiss-message"><i data-lucide="x"></i></button></div>` : ""}
-      ${state.error ? `<div class="message-banner error" role="alert"><span>${escapeHtml(state.error)}</span><button class="message-dismiss" type="button" title="Dismiss message" aria-label="Dismiss message" data-action="dismiss-message"><i data-lucide="x"></i></button></div>` : ""}
+      ${state.notice ? `<div class="message-banner notice"><span data-announce="polite">${escapeHtml(state.notice)}</span><button class="message-dismiss" type="button" title="Dismiss message" aria-label="Dismiss message" data-action="dismiss-message"><i data-lucide="x"></i></button></div>` : ""}
+      ${state.error ? `<div class="message-banner error"><span data-announce="assertive">${escapeHtml(state.error)}</span><button class="message-dismiss" type="button" title="Dismiss message" aria-label="Dismiss message" data-action="dismiss-message"><i data-lucide="x"></i></button></div>` : ""}
 
       ${
         state.appSettings.showSuggestions && availableSuggestions.length
@@ -374,7 +375,7 @@ export function render() {
         </a>
       </footer>
     </section>
-  `;
+  `);
 
   createIcons({
     icons: {

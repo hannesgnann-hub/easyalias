@@ -179,8 +179,8 @@ export function renderBackupDialog() {
   const fileName = state.backupFilePath.split(/[\\/]/).pop() ?? state.backupFilePath;
 
   return `
-    <section class="modal-layer" role="presentation">
-      <form class="modal-card import-card backup-card" id="${isExport ? "backup-export-form" : "backup-import-form"}" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <section class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="backup-title" data-dialog="alias-backup">
+      <form class="modal-card import-card backup-card" id="${isExport ? "backup-export-form" : "backup-import-form"}">
         <div class="modal-title">
           <div>
             <p class="eyebrow">${isExport ? "Portable Backup" : "Restore Backup"}</p>
@@ -192,7 +192,7 @@ export function renderBackupDialog() {
         <p class="import-intro">${isExport
           ? "Choose which aliases to include. The resulting JSON file can be restored with EasyAlias later."
           : "Choose an EasyAlias JSON backup or drop it below. You can review every alias before anything is changed."}</p>
-        ${state.backupError ? `<p class="modal-error">${escapeHtml(state.backupError)}</p>` : ""}
+        ${state.backupError ? `<p class="modal-error" data-announce="assertive">${escapeHtml(state.backupError)}</p>` : ""}
 
         ${isExport ? "" : `<button class="backup-drop-zone" type="button" data-action="choose-backup-file" ${state.backupBusy ? "disabled" : ""}>
           <span class="backup-drop-icon" aria-hidden="true">&#8681;</span>

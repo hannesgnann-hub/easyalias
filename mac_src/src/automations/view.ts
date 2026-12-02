@@ -173,12 +173,11 @@ export function renderAutomationHotkeyPopover(automation: Automation) {
         class="hotkey-capture ${shown ? "has-value" : ""}"
         data-automation-action="hotkey-capture"
         data-id="${escapeHtml(automation.id)}"
-        aria-label="Press the keyboard shortcut for ${escapeHtml(automation.name)}"
       >${
         shown
           ? `<span class="hotkey-capture-combo">${escapeHtml(formatAccelerator(shown))}</span>`
           : `<span class="hotkey-capture-hint">Press a shortcut…</span>`
-      }</button>
+      }<span class="visually-hidden"> (keyboard shortcut for ${escapeHtml(automation.name)}; press keys to record a new one)</span></button>
       ${
         state.hotkeyCaptureError
           ? `<p class="hotkey-capture-error" data-announce="assertive">${escapeHtml(state.hotkeyCaptureError)}</p>`
