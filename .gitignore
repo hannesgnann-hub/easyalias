@@ -11,3 +11,6 @@ target/
 # Build artifacts
 *.pkg
 *.dmg
+
+# Copies the Claude desktop app saves from chats
+Claude outputs/
