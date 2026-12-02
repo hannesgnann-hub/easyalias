@@ -4,7 +4,7 @@ EasyAlias macOS is a Tauri desktop app for creating and managing zsh aliases thr
 
 The app uses web technology for the interface, but runs as a local macOS desktop app and can manage files on your machine.
 
-Project website: [easyalias.org](https://easyalias.org) | [Mac App Store](https://apps.apple.com/de/app/easyalias/id6794944241?mt=12)
+Project website: [easyalias.org](https://easyalias.org) | [Mac App Store](https://apps.apple.com/de/app/easyalias/id6794944241?mt=12) | Listed in [Open-Source macOS Apps](https://github.com/serhii-londar/open-source-mac-os-apps#terminal)
 
 ## ❤️ Support EasyAlias
 
