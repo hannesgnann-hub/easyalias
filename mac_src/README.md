@@ -22,24 +22,28 @@ Your sponsorship helps me fix bugs, develop new features, and keep EasyAlias fre
 - pin favorites above the regular alias list
 - search aliases by name or command and filter by favorites, Git, Docker, navigation, or build
 - selectively export aliases to a portable JSON backup and restore selected entries through file selection or drag and drop
-- detect existing simple aliases in `~/.zshrc` on first start and rescan them later from the header import button
-- browse 31 paginated macOS alias suggestions and add them with one click
+- detect existing simple aliases in `~/.zshrc`, `~/.bash_profile` and `~/.bashrc` on first start and rescan them later from the header import button
+- browse paginated macOS alias suggestions and add them with one click
 - choose an action from a dropdown
 - preview the generated shell command before saving
 - choose files and folders through the native macOS picker
 - store `createdAt` and `updatedAt` per alias
 - keep alias data as structured JSON
 - automatically generate an `aliases.zsh` file for your terminal
-- connect itself to `~/.zshrc` on first Tauri startup
+- connect itself to `~/.zshrc`, `~/.bash_profile` and `~/.bashrc` on first Tauri startup
 - dismiss status messages manually or let them close automatically after three seconds
 - build and run multi-step Automations (shell commands and timed waits) in a chosen working directory, with favorites, groups, a 30-day Trash, and portable JSON backup
 - schedule an automation at a fixed time or that day's local sunrise/sunset via `launchd`, so it runs even when EasyAlias is closed
 - assign a global keyboard shortcut to an automation and trigger it from anywhere while EasyAlias runs
+- start from built-in workflow templates (Docker, Node, Git, Java, Python) that open in the editor for review
+- open an automation's working directory in an installed terminal app straight from its card
+- import alias and automation packages from the [EasyAlias Marketplace](https://market.easyalias.org) through the regular Import buttons
 - switch appearance between Light, Dark, and System, toggle alias suggestions, and start hidden at login from the Settings view
 - keep running in the macOS menu bar after the window is closed, reachable from a tray menu
-- link to the website, GitHub repository, EasyAlias subreddit, and sponsor page from the footer
+- work with VoiceOver and the keyboard alone (focus handling, Escape closes dialogs and popovers, announced status messages), plus Accessibility settings for messages that stay on screen, larger text and controls, reduced motion, and a confirmation before deleting
+- link to the website, marketplace, GitHub repository, EasyAlias subreddit, and sponsor page
 
-![EasyAlias macOS alias manager](../docs/assets/v2/start.png)
+![EasyAlias macOS alias manager](../docs/assets/readme/aliases.png)
 
 ## Install
 
@@ -173,7 +177,7 @@ The optional Suggestions section starts collapsed. Clicking `Use` immediately sa
 
 The 31-entry catalog includes common shell, Git, Gradle Wrapper, Maven Wrapper, Docker, networking, and folder shortcuts. Nine suggestions appear per page. Examples include `ll`, `gs`, `gaa`, `gcm`, `gw`, `mw`, `dcu`, `dcd`, `dcub`, `ports`, and `downloads`.
 
-![Paged Git and Docker alias suggestions](../docs/assets/v2/suggestions.png)
+![Paged Git and Docker alias suggestions](../docs/assets/readme/suggestions.png)
 
 ## Favorites, Backups, and Trash
 
@@ -181,15 +185,15 @@ The star button toggles an alias as a favorite. Favorites are sorted before regu
 
 The export button opens a review dialog where all aliases are selected by default. Choose any subset and save it as a versioned `EasyAlias-backup-YYYY-MM-DD.json` file. The neighboring import button accepts an EasyAlias backup through the native picker or drag and drop, validates it, and lets you select which entries to restore. A selected alias with an existing name replaces that managed entry; unselected aliases do not change.
 
-![Choosing aliases for a portable JSON backup](../docs/assets/v2/export.png)
+![Choosing aliases for a portable JSON backup](../docs/assets/readme/export.png)
 
-![Selecting or dropping an EasyAlias backup for restore](../docs/assets/v2/import.png)
+![Selecting or dropping an EasyAlias backup for restore](../docs/assets/readme/import.png)
 
 The same import buttons also accept marketplace packages (`*.easyaliaspack.json`, format `easyalias-marketplace-package`, version 1). Alias import takes the package's aliases and automation import takes its automations; after importing one part, EasyAlias says whether the file has the other part too. A package whose `platforms` list leaves out `macos` is rejected. Because packages come from other people, EasyAlias rebuilds every alias command from `action` and `path`/`customCommand` instead of trusting the package's `commandPreview`, never takes a global shortcut from a package, and starts automations without a `path` in the home folder.
 
 Deleting an alias moves it to `~/.easyalias/trash.json`. Trash entries are retained for 30 days and are purged when Trash is loaded after their retention period. The Trash dialog can restore one alias, permanently delete one alias, or empty all deleted entries.
 
-![Recovering or permanently deleting a macOS alias](../docs/assets/v2/trash.png)
+![Recovering or permanently deleting a macOS alias](../docs/assets/readme/trash.png)
 
 ## Search and Filter
 

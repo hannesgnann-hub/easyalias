@@ -22,7 +22,7 @@ Your sponsorship helps me fix bugs, develop new features, and keep EasyAlias fre
 - pin favorites above the regular alias list
 - export all or selected aliases to a portable JSON backup and restore selected entries
 - detect existing aliases in the active shell startup file on first start and rescan them later from the header import button
-- browse 31 paginated Linux suggestions and add them with one click
+- browse paginated Linux suggestions and add them with one click
 - choose files and folders with the native Linux picker
 - preview the generated shell command before saving
 - store `createdAt` and `updatedAt` for every alias
@@ -35,11 +35,14 @@ Your sponsorship helps me fix bugs, develop new features, and keep EasyAlias fre
 - build and run multi-step Automations (bash/zsh commands and timed waits) in a chosen working directory, with favorites, groups, a 30-day Trash, and portable JSON backup
 - schedule an automation at a fixed time or that day's local sunrise/sunset via systemd `--user` timers, so it runs even when EasyAlias is closed
 - assign a global keyboard shortcut to an automation and trigger it from anywhere while EasyAlias runs
+- start from built-in workflow templates (Docker, Node, Git, Java, Python) that open in the editor for review
+- open an automation's working directory in an installed terminal app straight from its card
+- import alias and automation packages from the [EasyAlias Marketplace](https://market.easyalias.org) through the regular Import buttons
 - switch appearance between Light, Dark, and System, toggle alias suggestions, and start hidden at login from the Settings view
 - keep running in the system tray after the window is closed, reachable from a tray menu
-- link to the website, GitHub repository, EasyAlias subreddit, and sponsor page from the footer
+- link to the website, marketplace, GitHub repository, EasyAlias subreddit, and sponsor page
 
-The [shared feature tour](../README.md#feature-tour) illustrates favorites, paged suggestions, portable backups, and Trash. Its screenshots use macOS window chrome, but the workflow is the same on Linux.
+The [tour in the main README](../README.md#tour) shows the screens. The screenshots are from the macOS app, but the workflow is the same on Linux.
 
 ## Install with Homebrew
 
