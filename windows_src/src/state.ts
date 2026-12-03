@@ -1,5 +1,6 @@
 import { emptyForm } from "./constants";
 import type {
+  SyncStatus,
   AliasEntry,
   AliasForm,
   AppSettings,
@@ -81,6 +82,11 @@ type UiState = {
   appSettings: AppSettings;
   settingsBusy: boolean;
   settingsError: string;
+  // Sync (only used when syncEnabled is on).
+  syncStatus: SyncStatus | null;
+  syncBusy: boolean;
+  syncError: string;
+  syncForm: { url: string; port: string; username: string; password: string };
   settingsReturnView: Exclude<AppView, "settings">;
   hotkeyEditorAutomationId: string | null;
   hotkeyDraft: string | null;
@@ -199,10 +205,15 @@ export const state: UiState = {
   keepMessages: false,
   largeUi: false,
   reduceMotion: false,
-  confirmDeletes: false
+  confirmDeletes: false,
+  syncEnabled: false
 },
   settingsBusy: false,
   settingsError: "",
+  syncStatus: null,
+  syncBusy: false,
+  syncError: "",
+  syncForm: { url: "", port: "8787", username: "", password: "" },
 
   // Where the "back" button in Settings returns to (whichever view opened it).
   settingsReturnView: "aliases",

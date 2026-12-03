@@ -1,6 +1,7 @@
 // Built-in workflow templates. A template opens in the regular editor so the
 // working directory and commands can be reviewed before anything is saved.
 
+import { defaultGlobal } from "../sync";
 import { createId, nowIso } from "../platform";
 import { render } from "../render";
 import { state } from "../state";
@@ -76,7 +77,8 @@ export function useAutomationSuggestion(id: string) {
     favorite: false,
     group: suggestion.group,
     createdAt: timestamp,
-    updatedAt: timestamp
+    updatedAt: timestamp,
+    global: defaultGlobal()
   };
   state.automationError = "";
   state.automationEditorGroupPickerOpen = false;

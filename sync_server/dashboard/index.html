@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <title>EasyAlias Sync</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <div id="live" class="visually-hidden" aria-live="polite" role="status"></div>
+
+    <main id="login-view" class="login" hidden>
+      <form id="login-form" class="login-card">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">ea</span>
+          <div>
+            <h1>EasyAlias Sync</h1>
+            <p>Sign in with the login from your server's <code>.env</code>.</p>
+          </div>
+        </div>
+        <label>Username
+          <input name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+    </main>
+
+    <div id="app-view" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">ea</span>
+          <div>
+            <h1>EasyAlias Sync</h1>
+            <p id="server-line">Your self-hosted sync server</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="status-pill" id="status-pill"><span class="dot" aria-hidden="true"></span><span id="status-text">Online</span></span>
+          <button class="button" type="button" id="refresh-button">Refresh</button>
+          <button class="button" type="button" id="logout-button">Sign out</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="stats" aria-label="Overview">
+          <article class="stat"><span class="stat-label">Synced aliases</span><strong class="stat-value" id="stat-aliases">–</strong></article>
+          <article class="stat"><span class="stat-label">Synced automations</span><strong class="stat-value" id="stat-automations">–</strong></article>
+          <article class="stat"><span class="stat-label">Signed-in devices</span><strong class="stat-value" id="stat-devices">–</strong></article>
+          <article class="stat"><span class="stat-label">Last change</span><strong class="stat-value stat-small" id="stat-last">–</strong></article>
+        </section>
+
+        <section class="panel conflicts" id="conflicts-panel" aria-labelledby="conflicts-title" hidden>
+          <div class="panel-head">
+            <h2 id="conflicts-title">Conflicts</h2>
+          </div>
+          <p class="panel-hint">These entries have the same name but were created separately, usually on two devices before they synced. Devices skip the second one. Pick the one to keep; the others move to the Trash on every device.</p>
+          <ul class="conflict-list" id="conflict-list"></ul>
+        </section>
+
+        <div class="layout">
+          <section class="panel entries" aria-labelledby="entries-title">
+            <div class="panel-head">
+              <h2 id="entries-title">Entries</h2>
+              <div class="tabs" role="tablist" aria-label="Platform" id="platform-tabs"></div>
+            </div>
+            <div class="toolbar">
+              <label class="search">
+                <span class="visually-hidden">Search entries</span>
+                <input id="search" type="search" placeholder="Search names and commands" autocomplete="off" />
+              </label>
+              <div class="segmented" id="view-switch" role="group" aria-label="Entries to show">
+                <button type="button" data-view="active" aria-pressed="true">Synced</button>
+                <button type="button" data-view="removed" aria-pressed="false">Removed</button>
+              </div>
+              <div class="segmented" id="kind-filter" role="group" aria-label="Kind">
+                <button type="button" data-kind="all" aria-pressed="true">All</button>
+                <button type="button" data-kind="alias" aria-pressed="false">Aliases</button>
+                <button type="button" data-kind="automation" aria-pressed="false">Automations</button>
+              </div>
+            </div>
+            <ul class="entry-list" id="entry-list" aria-live="off"></ul>
+            <p class="empty" id="entry-empty" hidden></p>
+          </section>
+
+          <aside class="side">
+            <section class="panel" aria-labelledby="devices-title">
+              <div class="panel-head"><h2 id="devices-title">Devices</h2></div>
+              <ul class="device-list" id="device-list"></ul>
+            </section>
+            <section class="panel" aria-labelledby="backups-title">
+              <div class="panel-head">
+                <h2 id="backups-title">Backups</h2>
+                <button class="button" type="button" id="backup-create">Back up now</button>
+              </div>
+              <p class="panel-hint" id="backup-hint">The server makes a backup every day and keeps the newest ones.</p>
+              <ul class="backup-list" id="backup-list"></ul>
+              <div class="backup-actions">
+                <button class="button" type="button" id="backup-download-current">Download current data</button>
+                <label class="button file-button">Restore from file…
+                  <input type="file" id="backup-file" accept="application/json,.json" class="visually-hidden" />
+                </label>
+              </div>
+            </section>
+            <section class="panel" aria-labelledby="activity-title">
+              <div class="panel-head"><h2 id="activity-title">Recent activity</h2></div>
+              <ol class="activity-list" id="activity-list"></ol>
+            </section>
+          </aside>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <span id="footer-info"></span>
+        <a href="https://github.com/hannesgnann-hub/easyalias/tree/main/sync_server" rel="noreferrer" target="_blank">EasyAlias Sync Server</a>
+      </footer>
+    </div>
+  </body>
+</html>

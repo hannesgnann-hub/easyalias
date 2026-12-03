@@ -1,0 +1,14 @@
+services:
+  easyalias-sync:
+    build: .
+    container_name: easyalias-sync
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${EASYALIAS_PORT:-8787}:8787"
+    volumes:
+      # A named volume keeps the right file permissions for the container user.
+      - easyalias-data:/data
+
+volumes:
+  easyalias-data:

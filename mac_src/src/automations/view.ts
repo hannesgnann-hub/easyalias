@@ -37,6 +37,7 @@ import {
   createIcons
 } from "lucide";
 import { automationFilterLabels, redditUrl, repoUrl, sponsorUrl, websiteUrl, marketplaceUrl } from "../constants";
+import { renderGlobalBadge } from "../sync";
 import { replaceAppHtml } from "../a11y";
 import { appElement } from "../dom";
 import { escapeHtml } from "../html";
@@ -376,7 +377,7 @@ export function renderAutomationResults(sortedAutomations: Automation[]) {
                     ${state.automationRun?.running ? "disabled" : ""}
                   ><i data-lucide="square-terminal"></i></button>
                   <div>
-                    <strong>${escapeHtml(automation.name)}</strong>
+                    <strong>${escapeHtml(automation.name)}</strong>${renderGlobalBadge(automation.global)}
                     <code>${escapeHtml(automation.path)}</code>
                     <div class="automation-card-chips">
                       ${

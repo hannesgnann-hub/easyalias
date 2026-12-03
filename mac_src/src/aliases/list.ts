@@ -1,5 +1,6 @@
 // Alias list: create, favorite, delete, search, filter, paging.
 
+import { defaultGlobal, renderGlobalBadge, syncEnabled } from "../sync";
 import { ChevronLeft, ChevronRight, Pencil, Star, Trash2, createIcons } from "lucide";
 import { actionLabels, emptyForm } from "../constants";
 import { escapeHtml } from "../html";
@@ -53,7 +54,8 @@ export async function useSuggestion(id: string) {
     commandPreview: buildCommandPreview(suggestion),
     favorite: false,
     createdAt: timestamp,
-    updatedAt: timestamp
+    updatedAt: timestamp,
+    global: defaultGlobal()
   };
 
   state.appState = {
@@ -95,7 +97,8 @@ export async function upsertAlias(event: SubmitEvent) {
     commandPreview: buildCommandPreview(state.form),
     favorite: false,
     createdAt: timestamp,
-    updatedAt: timestamp
+    updatedAt: timestamp,
+    global: syncEnabled() ? (state.form.global ?? defaultGlobal()) : false
   };
 
   state.appState = {
@@ -103,7 +106,7 @@ export async function upsertAlias(event: SubmitEvent) {
     aliases: [...state.appState.aliases, nextAlias]
   };
 
-  state.form = { ...emptyForm };
+  state.form = { ...emptyForm, global: state.form.global };
   await saveState();
 }
 
@@ -280,7 +283,7 @@ export function renderAliasResults(aliases: AliasEntry[]) {
             data-id="${alias.id}"
           ><i data-lucide="star"></i></button>
           <div class="row-main">
-            <span class="alias-name">${escapeHtml(alias.name)}</span>
+            <span class="alias-name">${escapeHtml(alias.name)}${renderGlobalBadge(alias.global)}</span>
             <span class="alias-action">${actionLabels[alias.action]}</span>
             <code>${escapeHtml(alias.commandPreview)}</code>
             <span class="created">Created ${formatDate(alias.createdAt)}</span>

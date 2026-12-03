@@ -68,6 +68,7 @@ fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
         favorite: false,
         created_at: "2026-08-13T18:00:00.000Z".to_string(),
         updated_at: "2026-08-13T18:00:00.000Z".to_string(),
+        global: false,
     }
 }
 
@@ -268,6 +269,7 @@ fn accepts_a_valid_sequential_automation() {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+        global: false,
     };
 
     assert!(validate_automations(&[automation]).is_ok());
@@ -291,6 +293,8 @@ fn rejects_invalid_automation_steps() {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+
+        global: false,
     };
 
     let validation_error = validate_automations(&[automation]).unwrap_err();
@@ -369,6 +373,7 @@ fn rejects_a_group_label_over_the_length_limit() {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+        global: false,
     };
 
     let validation_error = validate_automations(&[automation]).unwrap_err();
@@ -392,6 +397,7 @@ fn test_automation(id: &str, name: &str, command: &str) -> Automation {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+        global: false,
     }
 }
 
@@ -871,4 +877,195 @@ fn marketplace_package_is_rejected_for_other_platforms_and_missing_items() {
         inspect_alias_backup(path.display().to_string()).unwrap_err(),
         "This package needs a newer version of EasyAlias."
     );
+}
+
+// ----- sync ----------------------------------------------------------------------
+
+#[test]
+fn sync_server_address_is_normalized() {
+    assert_eq!(normalize_server_url("pi.local", Some(8787)).unwrap(), "http://pi.local:8787");
+    assert_eq!(normalize_server_url(" http://192.168.1.20/ ", Some(8787)).unwrap(), "http://192.168.1.20:8787");
+    assert_eq!(normalize_server_url("https://home.example.com:9000", Some(8787)).unwrap(), "https://home.example.com:9000");
+    assert_eq!(normalize_server_url("https://home.example.com/easyalias", None).unwrap(), "https://home.example.com/easyalias");
+    assert_eq!(normalize_server_url("[fd00::2]", Some(8787)).unwrap(), "http://[fd00::2]:8787");
+    assert!(normalize_server_url("ftp://pi.local", None).is_err());
+    assert!(normalize_server_url("  ", None).is_err());
+}
+
+#[test]
+fn only_changed_global_entries_are_sent_and_removed_ones_become_tombstones() {
+    let mut shared = test_alias("a1", "gs", "git status");
+    shared.global = true;
+    let local_only = test_alias("a2", "ll", "ls -la");
+    let mut automation = test_automation("w1", "Build", "npm run build");
+    automation.global = true;
+    automation.hotkey = Some("CmdOrCtrl+Shift+B".to_string());
+
+    let mut connection = SyncConnection::default();
+    let first = local_sync_changes(&connection, &[shared.clone(), local_only.clone()], &[automation.clone()], "2026-12-03T10:00:00.000Z");
+    assert_eq!(first.len(), 2, "the local-only alias stays on this device");
+    let sent_automation = first.iter().find(|change| change.kind == "automation").unwrap();
+    assert!(sent_automation.data.as_ref().unwrap().get("hotkey").unwrap().is_null(), "hotkeys stay per device");
+
+    connection.known.insert("alias:a1".to_string(), shared.updated_at.clone());
+    connection.known.insert("automation:w1".to_string(), automation.updated_at.clone());
+    assert!(local_sync_changes(&connection, &[shared.clone()], &[automation.clone()], "x").is_empty());
+
+    let gone = local_sync_changes(&connection, &[], &[automation], "2026-12-03T11:00:00.000Z");
+    assert_eq!(gone.len(), 1);
+    assert!(gone[0].deleted && gone[0].id == "a1" && gone[0].updated_at == "2026-12-03T11:00:00.000Z");
+}
+
+#[test]
+fn remote_changes_respect_unsent_local_edits_names_and_hotkeys() {
+    let remote_alias = |id: &str, name: &str, command: &str, updated: &str| {
+        let mut alias = test_alias(id, name, command);
+        alias.updated_at = updated.to_string();
+        alias.global = true;
+        SyncChange {
+            kind: "alias".to_string(),
+            id: id.to_string(),
+            updated_at: updated.to_string(),
+            deleted: false,
+            data: serde_json::to_value(alias).ok(),
+        }
+    };
+    let mut newer_local = test_alias("a1", "gs", "git status -sb");
+    newer_local.global = true;
+    newer_local.updated_at = "2026-12-03T12:00:00.000Z".to_string();
+    let mut automation = test_automation("w1", "Build", "npm run build");
+    automation.global = true;
+    automation.hotkey = Some("CmdOrCtrl+Shift+B".to_string());
+    let mut remote_automation = automation.clone();
+    remote_automation.updated_at = "2026-12-03T12:00:00.000Z".to_string();
+    remote_automation.steps[0].command = "pnpm build".to_string();
+    remote_automation.hotkey = None;
+
+    let automation_updated = (automation.id.clone(), automation.updated_at.clone());
+    let mut local = LocalData {
+        aliases: vec![newer_local, test_alias("a9", "dcu", "docker compose up")],
+        automations: vec![automation],
+        trash: Vec::new(),
+        automation_trash: Vec::new(),
+    };
+    let mut connection = SyncConnection::default();
+    // The automation was synced before and not edited here since, so the
+    // server's version replaces it. The alias a1 has an unsent local edit.
+    connection.known.insert(format!("automation:{}", automation_updated.0), automation_updated.1.clone());
+    let outcome = apply_remote_changes(
+        &mut connection,
+        vec![
+            remote_alias("a1", "gs", "old", "2026-12-03T10:00:00.000Z"),
+            remote_alias("b1", "dcu", "something else", "2026-12-03T10:00:00.000Z"),
+            remote_alias("b2", "nrdev", "npm run dev", "2026-12-03T10:00:00.000Z"),
+            SyncChange {
+                kind: "automation".to_string(),
+                id: "w1".to_string(),
+                updated_at: remote_automation.updated_at.clone(),
+                deleted: false,
+                data: serde_json::to_value(&remote_automation).ok(),
+            },
+        ],
+        &mut local,
+        1,
+    );
+
+    assert_eq!(local.aliases.iter().find(|a| a.id == "a1").unwrap().command_preview, "git status -sb", "an unsent local edit is kept");
+    assert_eq!(outcome.conflicts, vec!["dcu".to_string()], "a local alias with the same name is never replaced");
+    assert!(local.aliases.iter().any(|a| a.name == "nrdev" && a.global));
+    assert_eq!(local.automations[0].steps[0].command, "pnpm build");
+    assert_eq!(local.automations[0].hotkey.as_deref(), Some("CmdOrCtrl+Shift+B"), "this device keeps its hotkey");
+
+    // A remote deletion moves the shared alias to the Trash, never deletes it for good.
+    let outcome = apply_remote_changes(
+        &mut connection,
+        vec![SyncChange { kind: "alias".to_string(), id: "b2".to_string(), updated_at: "2026-12-03T13:00:00.000Z".to_string(), deleted: true, data: None }],
+        &mut local,
+        42,
+    );
+    assert_eq!(outcome.received, 1);
+    assert!(!local.aliases.iter().any(|a| a.id == "b2"));
+    assert_eq!(local.trash[0].alias.name, "nrdev");
+}
+
+// End to end against the real server in sync_server/ (needs Node.js).
+#[test]
+fn two_pcs_sync_through_the_sync_server() {
+    let server_script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sync_server/server.js");
+    let node_available = Command::new("node").arg("--version").output().is_ok();
+    if !server_script.exists() || !node_available {
+        eprintln!("skipped: needs node and sync_server/server.js");
+        return;
+    }
+
+    // A failing test elsewhere may have poisoned the lock; this test sets up
+    // its own homes, so it can safely continue.
+    let _home_lock = HOME_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let temporary_home = TemporaryProfile::create();
+    let data_dir = temporary_home.path.join("server-data");
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut server = Command::new("node")
+        .arg(&server_script)
+        .env("EASYALIAS_USERNAME", "hannes")
+        .env("EASYALIAS_PASSWORD", "secret-password")
+        .env("PORT", port.to_string())
+        .env("DATA_DIR", &data_dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let url = format!("http://127.0.0.1:{}", port);
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(100));
+    }
+
+    let use_device = |name: &str| {
+        let home = temporary_home.path.join(name);
+        fs::create_dir_all(&home).unwrap();
+        env::set_var("USERPROFILE", &home);
+        env::set_var("HOME", &home);
+        ensure_app_files().unwrap();
+    };
+
+    // Laptop: one shared and one local alias, plus a shared automation.
+    use_device("laptop");
+    let mut shared = test_alias("a1", "gs", "git status");
+    shared.global = true;
+    write_alias_data(&[shared, test_alias("a2", "secret", "ssh private-box")]).unwrap();
+    let mut automation = test_automation("w1", "Build", "npm run build");
+    automation.global = true;
+    write_automation_entries(&[automation]).unwrap();
+    assert!(sync_connect(url.clone(), None, "hannes".into(), "wrong-password".into()).is_err());
+    sync_connect(url.clone(), None, "hannes".into(), "secret-password".into()).unwrap();
+    let first = sync_now_inner().unwrap();
+    assert_eq!(first.sent, 2);
+
+    // Desktop: receives only the shared entries.
+    use_device("desktop");
+    sync_connect(format!("127.0.0.1:{}", port), None, "hannes".into(), "secret-password".into()).unwrap();
+    let pulled = sync_now_inner().unwrap();
+    assert_eq!(pulled.received, 2);
+    assert_eq!(pulled.state.aliases.len(), 1);
+    assert_eq!(pulled.state.aliases[0].name, "gs");
+    assert!(fs::read_to_string(command_dir().unwrap().join("gs.cmd")).unwrap().contains("git status"));
+    assert_eq!(pulled.automations[0].name, "Build");
+
+    // Desktop deletes the alias; the laptop finds it in its Trash.
+    move_alias_to_trash("a1".into()).unwrap();
+    assert_eq!(sync_now_inner().unwrap().sent, 1);
+    use_device("laptop");
+    let after_delete = sync_now_inner().unwrap();
+    assert!(after_delete.state.aliases.iter().all(|alias| alias.id != "a1"));
+    assert!(after_delete.state.aliases.iter().any(|alias| alias.name == "secret"), "local aliases stay untouched");
+    assert!(after_delete.trash.iter().any(|entry| entry.alias.id == "a1"));
+
+    // Disconnecting forgets the token; syncing then asks to connect again.
+    sync_disconnect().unwrap();
+    assert!(sync_now_inner().is_err());
+
+    let _ = server.kill();
+    let _ = server.wait();
 }

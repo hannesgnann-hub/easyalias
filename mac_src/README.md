@@ -256,8 +256,19 @@ The gear icon at the right of the header opens the Settings view:
 | Automation shortcuts | Show run window / Run in background | Show run window |
 | Start at login | On / Off | Off |
 | Alias suggestions | On / Off | On |
+| Sync | On / Off, plus server address and login | Off |
+| Accessibility | Keep messages, larger UI, reduce motion, confirm deletes | all Off |
 
 Values persist in `~/.easyalias/settings.json` and are mirrored to `localStorage` so the theme applies before the backend responds. "System" follows the macOS light/dark setting live.
+
+## Sync
+
+Optionally, EasyAlias keeps chosen aliases and automations the same on all your Macs through the self-hosted [EasyAlias Sync Server](../sync_server/README.md). The server runs in Docker on your own hardware, for example a Raspberry Pi.
+
+- **Settings → Sync → On**, then enter the server address, port, username and password and click **Connect**. If Sync is off, no sync controls appear anywhere.
+- Every alias and automation has a **This Mac only** / **All my Macs** choice. New entries default to **All my Macs**. Only those are synced.
+- Changes from your other Macs arrive right away. EasyAlias also syncs after every change, at startup and every five minutes as a fallback. The newer change wins, and remote deletions land in the Trash. Hotkeys and schedules stay per Mac.
+- The connection is stored in `~/.easyalias/sync.json` (mode 600): the server address, username and a device token. The password is not stored.
 
 ## Menu Bar & Startup
 

@@ -14,9 +14,25 @@ export function isTauriRuntime() {
 }
 
 // Small wrapper around Tauri's invoke API, keeping the rest of the code typed.
+// Commands that change aliases or automations. After each one the optional
+// sync (src/sync.ts) pushes the change to the user's other devices.
+const DATA_CHANGING_COMMANDS = new Set([
+  "save_aliases",
+  "move_alias_to_trash",
+  "restore_trash_alias",
+  "import_alias_backup",
+  "import_shell_aliases",
+  "save_automations",
+  "move_automation_to_trash",
+  "restore_trash_automation",
+  "import_automation_backup"
+]);
+
 export async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(command, args);
+  const result = await invoke<T>(command, args);
+  if (DATA_CHANGING_COMMANDS.has(command)) window.dispatchEvent(new Event("easyalias:data-changed"));
+  return result;
 }
 
 // Opens the native macOS file/folder picker through Tauri.

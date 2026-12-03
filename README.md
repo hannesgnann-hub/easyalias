@@ -13,6 +13,7 @@
 - **Aliases.** Give a command a short name and choose what it does: go to a folder, open a file, run a Gradle or Maven build, or run any custom command. The exact shell line is shown before you save, and every new terminal window has the alias right away. On first start, EasyAlias offers to import the aliases you already have.
 - **Automations.** Chain commands and waits that run in one shell session, with live output for each step. You can start from a workflow template, run an automation on a schedule (even while the app is closed), trigger it with a global hotkey, or open its folder in your terminal app (Terminal, Ghostty, iTerm2, Warp, WezTerm, Windows Terminal, …).
 - **Marketplace.** Download ready-made alias and automation packages from [market.easyalias.org](https://market.easyalias.org) and import them with the normal Import buttons.
+- **Sync (optional).** Keep chosen aliases and automations the same on all your computers (Mac with Mac, Linux with Linux, Windows with Windows) through your own [sync server](sync_server/README.md) in Docker, for example on a Raspberry Pi.
 - **Safe to experiment.** Portable JSON backups, a 30-day trash, favorites, groups, search and filters.
 - **Accessible.** The macOS app works with VoiceOver and the keyboard alone, and has options for larger text, messages that stay on screen, reduced motion, and confirming deletes.
 - **Local.** Everything lives in `~/.easyalias` on your computer. The app needs no account and no cloud.
@@ -72,6 +73,7 @@ Packages from the marketplace are `*.easyaliaspack.json` files. Import them with
 | [`mac_src_app_store`](mac_src_app_store/README.md) | sandboxed Mac App Store edition |
 | [`windows_src`](windows_src/README.md) | Windows app |
 | [`linux_src`](linux_src/README.md) | Linux app |
+| [`sync_server`](sync_server/README.md) | optional self-hosted sync server (Node.js, Docker) |
 | `mac_tui`, `linux_tui`, `windows_tui` | standalone terminal UIs (Rust + ratatui) |
 
 Each app has its own README with requirements, file locations and architecture notes.

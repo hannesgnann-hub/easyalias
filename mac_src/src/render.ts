@@ -44,6 +44,7 @@ import {
   marketplaceUrl,
   websiteUrl
 } from "./constants";
+import { defaultGlobal, renderShareChoice } from "./sync";
 import { replaceAppHtml } from "./a11y";
 import { appElement } from "./dom";
 import { bindEvents } from "./events";
@@ -329,6 +330,8 @@ export function render() {
                 </label>`
               : ""
           }
+
+          ${renderShareChoice("create", state.form.global ?? defaultGlobal())}
 
           <div class="preview">
             <span>Preview</span>

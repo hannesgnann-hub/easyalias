@@ -1,5 +1,6 @@
 // Top-level render of the alias view and shared modals.
 
+import { defaultGlobal, renderGlobalBadge, renderShareChoice } from "./sync";
 import {
   ChevronLeft,
   ChevronRight,
@@ -313,6 +314,8 @@ export function render() {
               : ""
           }
 
+          ${renderShareChoice("create", state.form.global ?? defaultGlobal())}
+
           <div class="preview">
             <span>Preview</span>
             <code>${escapeHtml(formPreview())}</code>
@@ -341,7 +344,7 @@ export function render() {
                           data-id="${alias.id}"
                         ><i data-lucide="star"></i></button>
                         <div class="row-main">
-                          <span class="alias-name">${escapeHtml(alias.name)}</span>
+                          <span class="alias-name">${escapeHtml(alias.name)}${renderGlobalBadge(alias.global)}</span>
                           <span class="alias-action">${actionLabels[alias.action]}</span>
                           <code>${escapeHtml(alias.commandPreview)}</code>
                           <span class="created">Created ${formatDate(alias.createdAt)}</span>

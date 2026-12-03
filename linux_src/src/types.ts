@@ -23,6 +23,8 @@ export type AliasEntry = {
   favorite: boolean;
   createdAt: string;
   updatedAt: string;
+  // Synced to the user's other devices (only meaningful when sync is on).
+  global?: boolean;
 };
 
 export type ShellAliasCandidate = {
@@ -82,6 +84,8 @@ export type AliasForm = {
   path: string;
   action: AliasAction;
   customCommand: string;
+  // "All my devices" choice; undefined means the default for new entries.
+  global?: boolean;
 };
 
 // Suggestions share the normal form fields, so direct saves and previews use
@@ -113,6 +117,8 @@ export type AppSettings = {
   largeUi: boolean;
   reduceMotion: boolean;
   confirmDeletes: boolean;
+  // Optional sync with a self-hosted EasyAlias Sync Server.
+  syncEnabled: boolean;
 };
 
 export type AccessibilitySetting = "keepMessages" | "largeUi" | "reduceMotion" | "confirmDeletes";
@@ -144,6 +150,26 @@ export type Automation = {
   hotkey?: string | null;
   createdAt: string;
   updatedAt: string;
+  // Synced to the user's other devices (only meaningful when sync is on).
+  global?: boolean;
+};
+
+export type SyncStatus = {
+  connected: boolean;
+  serverUrl: string;
+  username: string;
+  lastSyncAt: string | null;
+};
+
+export type SyncResult = {
+  state: AppState;
+  automations: Automation[];
+  trash: TrashEntry[];
+  automationTrash: AutomationTrashEntry[];
+  status: SyncStatus;
+  sent: number;
+  received: number;
+  conflicts: string[];
 };
 
 export type AutomationTrashEntry = {

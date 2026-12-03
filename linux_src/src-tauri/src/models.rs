@@ -21,6 +21,11 @@ pub(crate) struct AliasEntry {
     pub(crate) favorite: bool,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared with the user's other devices through the sync server. Local
+    // entries (the default, and what every older file contains) never leave
+    // this computer.
+    #[serde(default)]
+    pub(crate) global: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +142,11 @@ pub(crate) struct Automation {
     pub(crate) hotkey: Option<String>,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared with the user's other devices through the sync server. Local
+    // entries (the default, and what every older file contains) never leave
+    // this computer.
+    #[serde(default)]
+    pub(crate) global: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -336,6 +346,10 @@ pub(crate) struct AppSettings {
     // Ask before moving an alias to the Trash.
     #[serde(default)]
     pub(crate) confirm_deletes: bool,
+    // Sync with a self-hosted EasyAlias Sync Server. Off: every sync control
+    // is hidden. The connection itself lives in ~/.easyalias/sync.json.
+    #[serde(default)]
+    pub(crate) sync_enabled: bool,
 }
 
 pub(crate) fn default_theme() -> String {
@@ -356,6 +370,7 @@ pub(crate) fn default_app_settings() -> AppSettings {
         large_ui: false,
         reduce_motion: false,
         confirm_deletes: false,
+        sync_enabled: false,
     }
 }
 
@@ -396,4 +411,73 @@ pub(crate) const TRASH_RETENTION_SECONDS: u64 = 30 * 24 * 60 * 60;
 pub(crate) struct ShellSetup {
     pub(crate) name: String,
     pub(crate) config_file: PathBuf,
+}
+
+// ----- sync ---------------------------------------------------------------------
+
+// ~/.easyalias/sync.json: the connection to the sync server. The password is
+// never stored, only the device token the server handed out at login.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncConnection {
+    #[serde(default)]
+    pub(crate) server_url: String,
+    #[serde(default)]
+    pub(crate) username: String,
+    #[serde(default)]
+    pub(crate) token: String,
+    // Highest server revision this device has seen.
+    #[serde(default)]
+    pub(crate) last_revision: u64,
+    #[serde(default)]
+    pub(crate) last_sync_at: Option<String>,
+    // "alias:<id>" / "automation:<id>" -> updatedAt of the last synced copy.
+    // Tells which global items changed locally and which ones were deleted.
+    #[serde(default)]
+    pub(crate) known: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncStatus {
+    pub(crate) connected: bool,
+    pub(crate) server_url: String,
+    pub(crate) username: String,
+    pub(crate) last_sync_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncResult {
+    pub(crate) state: AppState,
+    pub(crate) automations: Vec<Automation>,
+    pub(crate) trash: Vec<TrashEntry>,
+    pub(crate) automation_trash: Vec<AutomationTrashEntry>,
+    pub(crate) status: SyncStatus,
+    pub(crate) sent: usize,
+    pub(crate) received: usize,
+    // Remote aliases not applied because a local alias already uses the name.
+    pub(crate) conflicts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncChange {
+    pub(crate) kind: String,
+    pub(crate) id: String,
+    pub(crate) updated_at: String,
+    pub(crate) deleted: bool,
+    #[serde(default)]
+    pub(crate) data: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncResponse {
+    pub(crate) revision: u64,
+    pub(crate) changes: Vec<SyncChange>,
+    // The device was offline longer than the server keeps deletion markers:
+    // `changes` is the complete list, anything missing from it was deleted.
+    #[serde(default)]
+    pub(crate) full_resync: bool,
 }

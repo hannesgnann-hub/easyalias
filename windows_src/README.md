@@ -371,8 +371,19 @@ The gear icon at the right of the header opens Settings:
 | Automation shortcuts | Show run window / Run in background | Show run window |
 | Start at login | On / Off | Off |
 | Alias suggestions | On / Off | On |
+| Sync | On / Off, plus server address and login | Off |
 
 Values persist in `~\.easyalias\settings.json` and are mirrored to `localStorage` so the theme applies before the backend responds.
+
+## Sync
+
+Optionally, EasyAlias keeps chosen aliases and automations the same on all your Windows PCs through the self-hosted [EasyAlias Sync Server](../sync_server/README.md). The server runs in Docker on your own hardware, for example a Raspberry Pi.
+
+- **Settings → Sync → On**, then enter the server address, port, username and password and click **Connect**. If Sync is off, no sync controls appear anywhere.
+- Every alias and automation has a **This PC only** / **All my Windows PCs** choice. New entries default to **All my Windows PCs**. Only those are synced.
+- Windows computers only sync with each other, because a cmd.exe alias would not work on another operating system.
+- Changes from your other PCs arrive right away. EasyAlias also syncs after every change, at startup and every five minutes as a fallback. The newer change wins, and remote deletions land in the Trash. Hotkeys and schedules stay per PC.
+- The connection is stored in `~\.easyalias\sync.json`: the server address, username and a device token. The password is not stored.
 
 ## System Tray & Startup
 

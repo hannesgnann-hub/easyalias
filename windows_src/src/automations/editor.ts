@@ -1,5 +1,6 @@
 // Automation editor modal.
 
+import { defaultGlobal, renderShareChoice } from "../sync";
 import { escapeHtml } from "../html";
 import { createId, invokeCommand, isTauriRuntime, nowIso } from "../platform";
 import { render } from "../render";
@@ -33,7 +34,8 @@ export function openAutomationEditor(id?: string) {
         favorite: false,
         group: "",
         createdAt: timestamp,
-        updatedAt: timestamp
+        updatedAt: timestamp,
+        global: defaultGlobal()
       };
   state.automationError = "";
   state.automationEditorGroupPickerOpen = false;
@@ -189,6 +191,8 @@ export function renderAutomationEditor() {
             }
           </label>
         </div>
+
+        ${renderShareChoice("automation", Boolean(state.automationEditor.global))}
 
         <div class="automation-step-heading">
           <div>

@@ -83,7 +83,8 @@ export function readStoredSettings(): AppSettings {
         keepMessages: parsed.keepMessages === true,
         largeUi: parsed.largeUi === true,
         reduceMotion: parsed.reduceMotion === true,
-        confirmDeletes: parsed.confirmDeletes === true
+        confirmDeletes: parsed.confirmDeletes === true,
+        syncEnabled: parsed.syncEnabled === true
       };
     }
   } catch {
@@ -97,7 +98,8 @@ export function readStoredSettings(): AppSettings {
     keepMessages: false,
     largeUi: false,
     reduceMotion: false,
-    confirmDeletes: false
+    confirmDeletes: false,
+    syncEnabled: false
   };
 }
 

@@ -32,6 +32,7 @@ mod launchd;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod sync;
 mod terminals;
 
 use models::*;
@@ -47,6 +48,7 @@ use launchd::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use sync::*;
 use terminals::*;
 
 fn main() {
@@ -177,6 +179,11 @@ fn main() {
             run_session_command,
             stop_automation_session,
             list_terminal_apps,
+            sync_status,
+            sync_connect,
+            sync_disconnect,
+            sync_now,
+            sync_watch,
             open_in_terminal,
             list_timed_automations,
             save_timed_automation,

@@ -10,6 +10,7 @@ import { invokeCommand, isTauriRuntime, openExternalLink } from "../platform";
 import { applyAccessibilityPreferences, applyTheme, persistStoredSettings } from "../preferences";
 import { render } from "../render";
 import { state } from "../state";
+import { bindSyncCard, loadSyncStatus, renderSyncCard, updateSyncSchedule } from "../sync";
 import type { AccessibilitySetting, AppSettings, HotkeyBehavior, ThemePreference } from "../types";
 
 // Applies a theme choice: immediate visual switch, optimistic local persistence,
@@ -45,6 +46,18 @@ export async function updateAutostart(enabled: boolean) {
   persistStoredSettings(state.appSettings);
   render();
   await saveSettingsToBackend();
+}
+
+export async function updateSyncEnabled(enabled: boolean) {
+  if (state.appSettings.syncEnabled === enabled) return;
+  state.appSettings = { ...state.appSettings, syncEnabled: enabled };
+  state.syncError = "";
+  persistStoredSettings(state.appSettings);
+  render();
+  await saveSettingsToBackend();
+  if (enabled) await loadSyncStatus();
+  else updateSyncSchedule();
+  render();
 }
 
 export async function updateAccessibilitySetting(setting: AccessibilitySetting, enabled: boolean) {
@@ -223,6 +236,8 @@ export function renderSettingsView() {
         </div>
       </div>
 
+      ${renderSyncCard()}
+
       ${renderAccessibilityCard()}
 
       <aside class="support-banner" aria-label="Support EasyAlias"><span>Support EasyAlias development</span><a href="${sponsorUrl}" target="_blank" rel="noreferrer" data-external-link>❤ Become a sponsor</a><a class="support-star" href="${repoUrl}" target="_blank" rel="noreferrer" data-external-link>★ Give us a star on GitHub</a><a href="${marketplaceUrl}" target="_blank" rel="noreferrer" data-external-link>◆ Browse the marketplace</a></aside>
@@ -237,6 +252,8 @@ export function renderSettingsView() {
   document.querySelectorAll<HTMLAnchorElement>("[data-external-link]").forEach((link) => {
     link.addEventListener("click", openExternalLink);
   });
+
+  bindSyncCard(appElement);
 
   appElement.querySelector<HTMLElement>(".settings-shell")?.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-settings-action]");
@@ -255,6 +272,8 @@ export function renderSettingsView() {
       void updateShowSuggestions(value === "on");
     } else if (action === "set-autostart" && value) {
       void updateAutostart(value === "on");
+    } else if (action === "set-sync" && value) {
+      void updateSyncEnabled(value === "on");
     } else if (action === "set-accessibility" && value && button.dataset.setting) {
       void updateAccessibilitySetting(button.dataset.setting as AccessibilitySetting, value === "on");
     }

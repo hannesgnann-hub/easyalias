@@ -257,6 +257,7 @@ pub(crate) fn package_aliases(content: &str) -> Result<AliasBackup, String> {
                 favorite: alias.favorite,
                 created_at: now.clone(),
                 updated_at: now.clone(),
+                global: false,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -323,6 +324,7 @@ pub(crate) fn package_automations(content: &str) -> Result<AutomationBackup, Str
                 hotkey: None,
                 created_at: now.clone(),
                 updated_at: now.clone(),
+                global: false,
             }
         })
         .collect();

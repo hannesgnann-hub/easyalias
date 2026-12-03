@@ -1,0 +1,639 @@
+//! Sync of "global" aliases and automations with a self-hosted EasyAlias Sync
+//! Server (see `sync_server/` in the repository).
+//!
+//! - Only entries marked global leave this computer; local ones never do.
+//! - Each operating system has its own space on the server, so this Windows app
+//!   only exchanges entries with other Windows computers.
+//! - Conflicts: the newer `updatedAt` wins, per entry.
+//! - Deletions travel as tombstones and land in the Trash of the other
+//!   devices, so nothing disappears for good because of a sync.
+//! - Global hotkeys and schedules stay per device.
+
+use crate::*;
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const PLATFORM: &str = "windows";
+
+// Bumped to stop the current live-update listener (disconnect, new connection).
+static WATCH_GENERATION: AtomicU64 = AtomicU64::new(0);
+const HTTP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+pub(crate) fn sync_file() -> Result<PathBuf, String> {
+    Ok(app_dir()?.join("sync.json"))
+}
+
+pub(crate) fn load_sync_connection() -> Result<SyncConnection, String> {
+    let path = sync_file()?;
+    if !path.exists() {
+        return Ok(SyncConnection::default());
+    }
+    let content = fs::read_to_string(&path)
+        .map_err(|error| format!("{} could not be read: {}", path.display(), error))?;
+    serde_json::from_str(&content)
+        .map_err(|error| format!("sync.json is not valid EasyAlias JSON: {}", error))
+}
+
+pub(crate) fn write_sync_connection(connection: &SyncConnection) -> Result<(), String> {
+    ensure_app_files()?;
+    let path = sync_file()?;
+    let json = serde_json::to_string_pretty(connection)
+        .map_err(|error| format!("Sync settings could not be serialized: {}", error))?;
+    fs::write(&path, format!("{}\n", json))
+        .map_err(|error| format!("{} could not be written: {}", path.display(), error))?;
+    // The file holds the device token: readable by this user only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn sync_status_of(connection: &SyncConnection) -> SyncStatus {
+    SyncStatus {
+        connected: !connection.token.is_empty(),
+        server_url: connection.server_url.clone(),
+        username: connection.username.clone(),
+        last_sync_at: connection.last_sync_at.clone(),
+    }
+}
+
+// "pi.local" + 8787 -> "http://pi.local:8787". A port already in the URL wins,
+// and a path is kept for servers behind a reverse proxy.
+pub(crate) fn normalize_server_url(url: &str, port: Option<u16>) -> Result<String, String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Enter the address of your sync server.".to_string());
+    }
+    let (scheme, rest) = match trimmed.split_once("://") {
+        Some((scheme, rest)) => (scheme.to_lowercase(), rest),
+        None => ("http".to_string(), trimmed),
+    };
+    if scheme != "http" && scheme != "https" {
+        return Err("The server address must start with http:// or https://.".to_string());
+    }
+    let (host, path) = match rest.find('/') {
+        Some(index) => (&rest[..index], &rest[index..]),
+        None => (rest, ""),
+    };
+    if host.is_empty() || host.contains(char::is_whitespace) || host.contains('@') {
+        return Err("The server address is not valid.".to_string());
+    }
+    let has_port = if host.starts_with('[') {
+        host.contains("]:")
+    } else {
+        host.contains(':')
+    };
+    let host = match (has_port, port) {
+        (false, Some(port)) => format!("{}:{}", host, port),
+        _ => host.to_string(),
+    };
+    Ok(format!("{}://{}{}", scheme, host, path))
+}
+
+// Shown in the server's web dashboard, e.g. "DESKTOP-HANNES".
+fn device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Windows PC".to_string())
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(HTTP_TIMEOUT).build()
+}
+
+fn http_error(error: ureq::Error) -> String {
+    match error {
+        ureq::Error::Status(status, response) => {
+            let message = response
+                .into_json::<serde_json::Value>()
+                .ok()
+                .and_then(|body| body.get("error").and_then(|value| value.as_str()).map(String::from));
+            match message {
+                Some(message) => message,
+                None => format!("The sync server answered with HTTP {}.", status),
+            }
+        }
+        ureq::Error::Transport(transport) => {
+            format!("The sync server could not be reached: {}", transport)
+        }
+    }
+}
+
+fn now_rfc3339() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn item_key(kind: &str, id: &str) -> String {
+    format!("{}:{}", kind, id)
+}
+
+// ----- what this device sends ---------------------------------------------------
+
+pub(crate) fn local_sync_changes(
+    connection: &SyncConnection,
+    aliases: &[AliasEntry],
+    automations: &[Automation],
+    now: &str,
+) -> Vec<SyncChange> {
+    let mut changes = Vec::new();
+    let mut current = HashSet::new();
+
+    for alias in aliases.iter().filter(|alias| alias.global) {
+        let key = item_key("alias", &alias.id);
+        if connection.known.get(&key) != Some(&alias.updated_at) {
+            changes.push(SyncChange {
+                kind: "alias".to_string(),
+                id: alias.id.clone(),
+                updated_at: alias.updated_at.clone(),
+                deleted: false,
+                data: serde_json::to_value(alias).ok(),
+            });
+        }
+        current.insert(key);
+    }
+
+    for automation in automations.iter().filter(|automation| automation.global) {
+        let key = item_key("automation", &automation.id);
+        if connection.known.get(&key) != Some(&automation.updated_at) {
+            // Hotkeys are per device: an automation shared with three computers must
+            // not grab the same shortcut everywhere.
+            let mut shared = automation.clone();
+            shared.hotkey = None;
+            changes.push(SyncChange {
+                kind: "automation".to_string(),
+                id: automation.id.clone(),
+                updated_at: automation.updated_at.clone(),
+                deleted: false,
+                data: serde_json::to_value(&shared).ok(),
+            });
+        }
+        current.insert(key);
+    }
+
+    // Known before but no longer a global entry here: deleted, or switched
+    // back to "this device only".
+    for key in connection.known.keys() {
+        if current.contains(key) {
+            continue;
+        }
+        if let Some((kind, id)) = key.split_once(':') {
+            changes.push(SyncChange {
+                kind: kind.to_string(),
+                id: id.to_string(),
+                updated_at: now.to_string(),
+                deleted: true,
+                data: None,
+            });
+        }
+    }
+
+    changes
+}
+
+// ----- what this device receives --------------------------------------------------
+
+pub(crate) struct LocalData {
+    pub(crate) aliases: Vec<AliasEntry>,
+    pub(crate) automations: Vec<Automation>,
+    pub(crate) trash: Vec<TrashEntry>,
+    pub(crate) automation_trash: Vec<AutomationTrashEntry>,
+}
+
+pub(crate) struct ApplyOutcome {
+    pub(crate) received: usize,
+    pub(crate) conflicts: Vec<String>,
+    pub(crate) aliases_changed: bool,
+    pub(crate) automations_changed: bool,
+}
+
+pub(crate) fn apply_remote_changes(
+    connection: &mut SyncConnection,
+    remote: Vec<SyncChange>,
+    local: &mut LocalData,
+    deleted_at: u64,
+) -> ApplyOutcome {
+    let mut outcome = ApplyOutcome {
+        received: 0,
+        conflicts: Vec::new(),
+        aliases_changed: false,
+        automations_changed: false,
+    };
+
+    for change in remote {
+        let key = item_key(&change.kind, &change.id);
+        match change.kind.as_str() {
+            "alias" => {
+                let position = local.aliases.iter().position(|alias| alias.id == change.id);
+                if change.deleted {
+                    connection.known.remove(&key);
+                    if let Some(index) = position.filter(|index| local.aliases[*index].global) {
+                        let alias = local.aliases.remove(index);
+                        local.trash.retain(|entry| entry.alias.id != alias.id);
+                        local.trash.push(TrashEntry { alias, deleted_at });
+                        outcome.received += 1;
+                        outcome.aliases_changed = true;
+                    }
+                    continue;
+                }
+                let Some(mut alias) = change
+                    .data
+                    .and_then(|data| serde_json::from_value::<AliasEntry>(data).ok())
+                else {
+                    continue;
+                };
+                alias.global = true;
+                if alias.id != change.id || validate_alias_entry(&alias).is_err() {
+                    continue;
+                }
+                match position {
+                    Some(index) => {
+                        let existing = &local.aliases[index];
+                        if existing.updated_at == alias.updated_at {
+                            connection.known.insert(key, alias.updated_at);
+                            continue;
+                        }
+                        // The server already decided who wins (with clocks
+                        // corrected). Only an edit made here that has not been
+                        // sent yet, or an entry made local on purpose, stays.
+                        if !existing.global || connection.known.get(&key) != Some(&existing.updated_at) {
+                            continue;
+                        }
+                        if local
+                            .aliases
+                            .iter()
+                            .any(|other| other.id != alias.id && other.name == alias.name)
+                        {
+                            outcome.conflicts.push(alias.name.clone());
+                            continue;
+                        }
+                        connection.known.insert(key, alias.updated_at.clone());
+                        local.aliases[index] = alias;
+                    }
+                    None => {
+                        if local.aliases.iter().any(|other| other.name == alias.name) {
+                            outcome.conflicts.push(alias.name.clone());
+                            continue;
+                        }
+                        connection.known.insert(key, alias.updated_at.clone());
+                        local.trash.retain(|entry| entry.alias.id != alias.id);
+                        local.aliases.push(alias);
+                    }
+                }
+                outcome.received += 1;
+                outcome.aliases_changed = true;
+            }
+            "automation" => {
+                let position = local
+                    .automations
+                    .iter()
+                    .position(|automation| automation.id == change.id);
+                if change.deleted {
+                    connection.known.remove(&key);
+                    if let Some(index) = position.filter(|index| local.automations[*index].global) {
+                        let automation = local.automations.remove(index);
+                        local
+                            .automation_trash
+                            .retain(|entry| entry.automation.id != automation.id);
+                        local.automation_trash.push(AutomationTrashEntry {
+                            automation,
+                            deleted_at,
+                        });
+                        outcome.received += 1;
+                        outcome.automations_changed = true;
+                    }
+                    continue;
+                }
+                let Some(mut automation) = change
+                    .data
+                    .and_then(|data| serde_json::from_value::<Automation>(data).ok())
+                else {
+                    continue;
+                };
+                automation.global = true;
+                automation.hotkey = None;
+                if automation.id != change.id
+                    || validate_automations(std::slice::from_ref(&automation)).is_err()
+                {
+                    continue;
+                }
+                match position {
+                    Some(index) => {
+                        let existing = &local.automations[index];
+                        if existing.updated_at == automation.updated_at {
+                            connection.known.insert(key, automation.updated_at);
+                            continue;
+                        }
+                        if !existing.global
+                            || connection.known.get(&key) != Some(&existing.updated_at)
+                        {
+                            continue;
+                        }
+                        // Keep this device's own hotkey.
+                        automation.hotkey = existing.hotkey.clone();
+                        connection.known.insert(key, automation.updated_at.clone());
+                        local.automations[index] = automation;
+                    }
+                    None => {
+                        if local
+                            .automations
+                            .iter()
+                            .any(|other| other.name == automation.name)
+                        {
+                            outcome.conflicts.push(automation.name.clone());
+                            continue;
+                        }
+                        connection.known.insert(key, automation.updated_at.clone());
+                        local
+                            .automation_trash
+                            .retain(|entry| entry.automation.id != automation.id);
+                        local.automations.push(automation);
+                    }
+                }
+                outcome.received += 1;
+                outcome.automations_changed = true;
+            }
+            _ => {}
+        }
+    }
+
+    outcome
+}
+
+// ----- commands -------------------------------------------------------------------
+
+#[tauri::command]
+pub(crate) fn sync_status() -> Result<SyncStatus, String> {
+    Ok(sync_status_of(&load_sync_connection()?))
+}
+
+#[tauri::command]
+pub(crate) fn sync_connect(
+    url: String,
+    port: Option<u16>,
+    username: String,
+    password: String,
+) -> Result<SyncStatus, String> {
+    let server_url = normalize_server_url(&url, port)?;
+    if username.trim().is_empty() || password.is_empty() {
+        return Err("Enter the username and password of your sync server.".to_string());
+    }
+    let agent = agent();
+
+    let health: serde_json::Value = agent
+        .get(&format!("{}/api/health", server_url))
+        .call()
+        .map_err(http_error)?
+        .into_json()
+        .map_err(|_| "This address does not answer like an EasyAlias Sync Server.".to_string())?;
+    if health.get("name").and_then(|value| value.as_str()) != Some("easyalias-sync") {
+        return Err("This address does not answer like an EasyAlias Sync Server.".to_string());
+    }
+
+    let login: serde_json::Value = agent
+        .post(&format!("{}/api/login", server_url))
+        .send_json(serde_json::json!({
+            "username": username.trim(),
+            "password": password,
+            "device": device_name(),
+        }))
+        .map_err(http_error)?
+        .into_json()
+        .map_err(|error| format!("The sync server sent an invalid answer: {}", error))?;
+    let token = login
+        .get("token")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "The sync server did not hand out a device token.".to_string())?;
+
+    // A fresh connection starts from scratch: every global entry is offered
+    // to the server once and everything already there is pulled.
+    let connection = SyncConnection {
+        server_url,
+        username: username.trim().to_string(),
+        token: token.to_string(),
+        last_revision: 0,
+        last_sync_at: None,
+        known: Default::default(),
+    };
+    write_sync_connection(&connection)?;
+    Ok(sync_status_of(&connection))
+}
+
+// ----- live updates ---------------------------------------------------------------
+
+fn watch_is_current(generation: u64) -> bool {
+    WATCH_GENERATION.load(Ordering::SeqCst) == generation
+}
+
+// Keeps a connection to the server's event stream open. When another device
+// changes something, the window is told to sync right away instead of waiting
+// for the five-minute timer. Reconnects with a growing pause when the server
+// is unreachable and stops when sync is switched off or disconnected.
+pub(crate) fn start_sync_watch(app: tauri::AppHandle) {
+    let generation = WATCH_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        let mut pause_seconds = 5;
+        while watch_is_current(generation) {
+            let enabled = load_app_settings()
+                .map(|settings| settings.sync_enabled)
+                .unwrap_or(false);
+            let Ok(connection) = load_sync_connection() else {
+                return;
+            };
+            if !enabled || connection.token.is_empty() {
+                return;
+            }
+
+            let agent = ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(10))
+                // The server sends a heartbeat every 25 seconds.
+                .timeout_read(std::time::Duration::from_secs(70))
+                .build();
+            let request = agent
+                .get(&format!("{}/api/events?platform={}", connection.server_url, PLATFORM))
+                .set("Authorization", &format!("Bearer {}", connection.token));
+            match request.call() {
+                Ok(response) => {
+                    pause_seconds = 5;
+                    let mut event = String::new();
+                    for line in BufReader::new(response.into_reader()).lines() {
+                        if !watch_is_current(generation) {
+                            return;
+                        }
+                        let Ok(line) = line else {
+                            break;
+                        };
+                        if let Some(name) = line.strip_prefix("event:") {
+                            event = name.trim().to_string();
+                        } else if let Some(data) = line.strip_prefix("data:") {
+                            // "ready" on (re)connect catches up on anything missed.
+                            if event == "change" || event == "ready" {
+                                let revision = serde_json::from_str::<serde_json::Value>(data.trim())
+                                    .ok()
+                                    .and_then(|value| value.get("revision").and_then(|revision| revision.as_u64()))
+                                    .unwrap_or(u64::MAX);
+                                let seen = load_sync_connection()
+                                    .map(|connection| connection.last_revision)
+                                    .unwrap_or(0);
+                                if revision > seen {
+                                    let _ = app.emit("sync-remote-change", revision);
+                                }
+                            }
+                        } else if line.is_empty() {
+                            event.clear();
+                        }
+                    }
+                }
+                // Signed out on the server: nothing to listen for any more.
+                Err(ureq::Error::Status(401, _)) => return,
+                Err(_) => {}
+            }
+
+            for _ in 0..pause_seconds {
+                if !watch_is_current(generation) {
+                    return;
+                }
+                thread::sleep(std::time::Duration::from_secs(1));
+            }
+            pause_seconds = (pause_seconds * 2).min(60);
+        }
+    });
+}
+
+#[tauri::command]
+pub(crate) fn sync_watch(app: tauri::AppHandle) {
+    start_sync_watch(app);
+}
+
+#[tauri::command]
+pub(crate) fn sync_disconnect() -> Result<SyncStatus, String> {
+    WATCH_GENERATION.fetch_add(1, Ordering::SeqCst);
+    let mut connection = load_sync_connection()?;
+    if !connection.token.is_empty() {
+        // Best effort: an unreachable server must not keep the device signed in.
+        let _ = agent()
+            .post(&format!("{}/api/logout", connection.server_url))
+            .set("Authorization", &format!("Bearer {}", connection.token))
+            .send_json(serde_json::json!({}));
+    }
+    connection.token.clear();
+    connection.last_revision = 0;
+    connection.known.clear();
+    write_sync_connection(&connection)?;
+    Ok(sync_status_of(&connection))
+}
+
+#[tauri::command]
+pub(crate) fn sync_now(app: tauri::AppHandle) -> Result<SyncResult, String> {
+    let result = sync_now_inner()?;
+    // Received automations keep this device's hotkeys; re-arm them.
+    if result.received > 0 {
+        register_all_automation_hotkeys(&app);
+    }
+    Ok(result)
+}
+
+pub(crate) fn sync_now_inner() -> Result<SyncResult, String> {
+    let mut connection = load_sync_connection()?;
+    if connection.token.is_empty() {
+        return Err("Sync is not connected. Connect this device in Settings.".to_string());
+    }
+    ensure_app_files()?;
+
+    let mut local = LocalData {
+        aliases: load_config_aliases()?,
+        automations: load_automation_entries()?,
+        trash: load_trash_entries()?,
+        automation_trash: load_automation_trash_entries()?,
+    };
+    let now = now_rfc3339();
+    let changes = local_sync_changes(&connection, &local.aliases, &local.automations, &now);
+
+    let response: SyncResponse = agent()
+        .post(&format!("{}/api/sync", connection.server_url))
+        .set("Authorization", &format!("Bearer {}", connection.token))
+        .send_json(serde_json::json!({
+            "platform": PLATFORM,
+            "since": connection.last_revision,
+            // Lets the server correct for a wrong clock on this computer.
+            "clientTime": now,
+            "changes": &changes,
+        }))
+        .map_err(http_error)?
+        .into_json()
+        .map_err(|error| format!("The sync server sent an invalid answer: {}", error))?;
+
+    for change in &changes {
+        let key = item_key(&change.kind, &change.id);
+        if change.deleted {
+            connection.known.remove(&key);
+        } else {
+            connection.known.insert(key, change.updated_at.clone());
+        }
+    }
+
+    let mut remote = response.changes;
+    if response.full_resync {
+        // Everything the server still has is in `remote`; shared entries this
+        // computer knows but the server no longer lists were deleted meanwhile.
+        let present: HashSet<String> = remote
+            .iter()
+            .filter(|change| !change.deleted)
+            .map(|change| item_key(&change.kind, &change.id))
+            .collect();
+        let missing: Vec<String> = connection
+            .known
+            .keys()
+            .filter(|key| !present.contains(*key))
+            .cloned()
+            .collect();
+        for key in missing {
+            if let Some((kind, id)) = key.split_once(':') {
+                remote.push(SyncChange {
+                    kind: kind.to_string(),
+                    id: id.to_string(),
+                    updated_at: now.clone(),
+                    deleted: true,
+                    data: None,
+                });
+            }
+        }
+    }
+
+    let outcome = apply_remote_changes(&mut connection, remote, &mut local, unix_timestamp()?);
+
+    if outcome.aliases_changed {
+        local.aliases.sort_by(|left, right| left.name.cmp(&right.name));
+        validate_alias_collection(&local.aliases)?;
+        local.trash.sort_by(|left, right| right.deleted_at.cmp(&left.deleted_at));
+        write_trash_entries(&local.trash)?;
+        ensure_path_contains_command_dir()?;
+        write_alias_data(&local.aliases)?;
+    }
+    if outcome.automations_changed {
+        validate_automations(&local.automations)?;
+        local
+            .automation_trash
+            .sort_by(|left, right| right.deleted_at.cmp(&left.deleted_at));
+        write_automation_trash_entries(&local.automation_trash)?;
+        write_automation_entries(&local.automations)?;
+    }
+
+    connection.last_revision = response.revision;
+    connection.last_sync_at = Some(now);
+    write_sync_connection(&connection)?;
+
+    Ok(SyncResult {
+        state: app_state(local.aliases, Vec::new())?,
+        automations: local.automations,
+        trash: local.trash,
+        automation_trash: local.automation_trash,
+        status: sync_status_of(&connection),
+        sent: changes.len(),
+        received: outcome.received,
+        conflicts: outcome.conflicts,
+    })
+}

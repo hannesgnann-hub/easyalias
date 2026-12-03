@@ -12,6 +12,7 @@ import {
 } from "./preferences";
 import { render } from "./render";
 import { state } from "./state";
+import { loadSyncStatus } from "./sync";
 import type {
   AppSettings,
   AppState,
@@ -67,6 +68,7 @@ export async function loadState() {
         persistStoredSettings(state.appSettings);
         applyTheme(state.appSettings.theme);
         applyAccessibilityPreferences(state.appSettings);
+        if (state.appSettings.syncEnabled) void loadSyncStatus();
       } catch (settingsLoadError) {
         state.error = `Settings could not be loaded: ${String(settingsLoadError)}`;
       }

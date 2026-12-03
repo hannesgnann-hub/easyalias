@@ -1,5 +1,6 @@
 // Edit-alias modal.
 
+import { renderShareChoice, syncEnabled } from "../sync";
 import { actionLabels } from "../constants";
 import { escapeHtml } from "../html";
 import { clearMessages } from "../messages";
@@ -22,7 +23,8 @@ export function openEditModal(id: string) {
     name: alias.name,
     path: alias.path,
     action: alias.action,
-    customCommand: alias.customCommand ?? ""
+    customCommand: alias.customCommand ?? "",
+    global: Boolean(alias.global)
   };
   state.editError = "";
   clearMessages();
@@ -72,7 +74,8 @@ export async function updateAlias(event: SubmitEvent) {
     commandPreview: buildCommandPreview(state.editForm),
     favorite: Boolean(existing.favorite),
     createdAt: existing.createdAt,
-    updatedAt: nowIso()
+    updatedAt: nowIso(),
+    global: syncEnabled() ? Boolean(state.editForm.global) : Boolean(existing.global)
   };
 
   state.appState = {
@@ -169,6 +172,8 @@ export function renderEditModal() {
               </label>`
             : ""
         }
+
+        ${renderShareChoice("edit", Boolean(state.editForm.global))}
 
         <div class="preview modal-preview">
           <span>Preview</span>
