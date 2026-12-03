@@ -192,7 +192,7 @@ export function renderAutomationEditor() {
           </label>
         </div>
 
-        ${renderShareChoice("automation", Boolean(state.automationEditor.global))}
+        ${renderShareChoice("automation", Boolean(state.automationEditor.global), Boolean(state.automationEditor.everywhere))}
 
         <div class="automation-step-heading">
           <div>

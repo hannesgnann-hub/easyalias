@@ -178,6 +178,7 @@ pub(crate) fn alias_command(action: &str, path: &str, custom_command: &str) -> S
         created_at: String::new(),
         updated_at: String::new(),
         global: false,
+        everywhere: false,
     })
 }
 
@@ -230,6 +231,7 @@ pub(crate) fn package_aliases(content: &str) -> Result<AliasBackup, String> {
                 created_at: now.clone(),
                 updated_at: now.clone(),
                 global: false,
+                everywhere: false,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -297,6 +299,7 @@ pub(crate) fn package_automations(content: &str) -> Result<AutomationBackup, Str
                 created_at: now.clone(),
                 updated_at: now.clone(),
                 global: false,
+                everywhere: false,
             }
         })
         .collect();

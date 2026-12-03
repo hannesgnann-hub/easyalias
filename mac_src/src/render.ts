@@ -331,7 +331,7 @@ export function render() {
               : ""
           }
 
-          ${renderShareChoice("create", state.form.global ?? defaultGlobal())}
+          ${renderShareChoice("create", state.form.global ?? defaultGlobal(), Boolean(state.form.everywhere))}
 
           <div class="preview">
             <span>Preview</span>

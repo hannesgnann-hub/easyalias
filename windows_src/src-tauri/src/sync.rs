@@ -2,7 +2,9 @@
 //! Server (see `sync_server/` in the repository).
 //!
 //! - Only entries marked global leave this computer; local ones never do.
-//! - Each operating system has its own space on the server, so this Windows app
+//! - Entries marked "all my devices" go to the server's shared space, which
+//!   every operating system syncs too (git, docker, npm work everywhere).
+//! - Each operating system also has its own space on the server, so this Windows app
 //!   only exchanges entries with other Windows computers.
 //! - Conflicts: the newer `updatedAt` wins, per entry.
 //! - Deletions travel as tombstones and land in the Trash of the other
@@ -133,6 +135,34 @@ fn item_key(kind: &str, id: &str) -> String {
 
 // ----- what this device sends ---------------------------------------------------
 
+fn scope_of(everywhere: bool) -> String {
+    if everywhere { "shared" } else { "platform" }.to_string()
+}
+
+// Paths in entries for all devices are written relative to the home folder
+// with forward slashes ("~/Projects/app"), which every EasyAlias understands.
+pub(crate) fn shareable_path(path: &str) -> String {
+    let trimmed = path.trim();
+    let mut result = trimmed.to_string();
+    if let Ok(home) = home_dir() {
+        let home = home.display().to_string();
+        let home = home.trim_end_matches(['/', '\\']);
+        if !home.is_empty() {
+            let lower = trimmed.to_lowercase();
+            let home_lower = home.to_lowercase();
+            let matches = if PLATFORM == "windows" { lower.starts_with(&home_lower) } else { trimmed.starts_with(home) };
+            let rest = &trimmed[home.len().min(trimmed.len())..];
+            if matches && (rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')) {
+                result = format!("~{}", rest);
+            }
+        }
+    }
+    if PLATFORM == "windows" {
+        result = result.replace('\\', "/");
+    }
+    result
+}
+
 pub(crate) fn local_sync_changes(
     connection: &SyncConnection,
     aliases: &[AliasEntry],
@@ -145,12 +175,17 @@ pub(crate) fn local_sync_changes(
     for alias in aliases.iter().filter(|alias| alias.global) {
         let key = item_key("alias", &alias.id);
         if connection.known.get(&key) != Some(&alias.updated_at) {
+            let mut outgoing = alias.clone();
+            if alias.everywhere {
+                outgoing.path = shareable_path(&alias.path);
+            }
             changes.push(SyncChange {
                 kind: "alias".to_string(),
                 id: alias.id.clone(),
                 updated_at: alias.updated_at.clone(),
                 deleted: false,
-                data: serde_json::to_value(alias).ok(),
+                data: serde_json::to_value(&outgoing).ok(),
+                scope: scope_of(alias.everywhere),
             });
         }
         current.insert(key);
@@ -163,12 +198,16 @@ pub(crate) fn local_sync_changes(
             // not grab the same shortcut everywhere.
             let mut shared = automation.clone();
             shared.hotkey = None;
+            if automation.everywhere {
+                shared.path = shareable_path(&automation.path);
+            }
             changes.push(SyncChange {
                 kind: "automation".to_string(),
                 id: automation.id.clone(),
                 updated_at: automation.updated_at.clone(),
                 deleted: false,
                 data: serde_json::to_value(&shared).ok(),
+                scope: scope_of(automation.everywhere),
             });
         }
         current.insert(key);
@@ -187,6 +226,7 @@ pub(crate) fn local_sync_changes(
                 updated_at: now.to_string(),
                 deleted: true,
                 data: None,
+                scope: scope_of(connection.shared.contains(key)),
             });
         }
     }
@@ -223,14 +263,36 @@ pub(crate) fn apply_remote_changes(
         automations_changed: false,
     };
 
+    // An entry moved between "all my Macs" and "all my devices" arrives as a
+    // removal in one space plus the entry in the other: not a deletion.
+    let live: HashSet<(String, bool)> = remote
+        .iter()
+        .filter(|change| !change.deleted)
+        .map(|change| (item_key(&change.kind, &change.id), change.scope == "shared"))
+        .collect();
+
     for change in remote {
         let key = item_key(&change.kind, &change.id);
+        let everywhere = change.scope == "shared";
+        if change.deleted && live.contains(&(key.clone(), !everywhere)) {
+            continue;
+        }
+        if !change.deleted {
+            if everywhere {
+                connection.shared.insert(key.clone());
+            } else {
+                connection.shared.remove(&key);
+            }
+        }
         match change.kind.as_str() {
             "alias" => {
                 let position = local.aliases.iter().position(|alias| alias.id == change.id);
                 if change.deleted {
                     connection.known.remove(&key);
-                    if let Some(index) = position.filter(|index| local.aliases[*index].global) {
+                    connection.shared.remove(&key);
+                    if let Some(index) = position
+                        .filter(|index| local.aliases[*index].global && local.aliases[*index].everywhere == everywhere)
+                    {
                         let alias = local.aliases.remove(index);
                         local.trash.retain(|entry| entry.alias.id != alias.id);
                         local.trash.push(TrashEntry { alias, deleted_at });
@@ -246,6 +308,15 @@ pub(crate) fn apply_remote_changes(
                     continue;
                 };
                 alias.global = true;
+                alias.everywhere = everywhere;
+                if everywhere {
+                    // Written on another operating system: build this one's command.
+                    alias.command_preview = alias_command(
+                        &alias.action,
+                        &alias.path,
+                        alias.custom_command.as_deref().unwrap_or(""),
+                    );
+                }
                 if alias.id != change.id || validate_alias_entry(&alias).is_err() {
                     continue;
                 }
@@ -293,7 +364,10 @@ pub(crate) fn apply_remote_changes(
                     .position(|automation| automation.id == change.id);
                 if change.deleted {
                     connection.known.remove(&key);
-                    if let Some(index) = position.filter(|index| local.automations[*index].global) {
+                    connection.shared.remove(&key);
+                    if let Some(index) = position.filter(|index| {
+                        local.automations[*index].global && local.automations[*index].everywhere == everywhere
+                    }) {
                         let automation = local.automations.remove(index);
                         local
                             .automation_trash
@@ -314,6 +388,7 @@ pub(crate) fn apply_remote_changes(
                     continue;
                 };
                 automation.global = true;
+                automation.everywhere = everywhere;
                 automation.hotkey = None;
                 if automation.id != change.id
                     || validate_automations(std::slice::from_ref(&automation)).is_err()
@@ -417,6 +492,7 @@ pub(crate) fn sync_connect(
         last_revision: 0,
         last_sync_at: None,
         known: Default::default(),
+        shared: Default::default(),
     };
     write_sync_connection(&connection)?;
     Ok(sync_status_of(&connection))
@@ -570,7 +646,13 @@ pub(crate) fn sync_now_inner() -> Result<SyncResult, String> {
         let key = item_key(&change.kind, &change.id);
         if change.deleted {
             connection.known.remove(&key);
+            connection.shared.remove(&key);
         } else {
+            if change.scope == "shared" {
+                connection.shared.insert(key.clone());
+            } else {
+                connection.shared.remove(&key);
+            }
             connection.known.insert(key, change.updated_at.clone());
         }
     }
@@ -598,6 +680,7 @@ pub(crate) fn sync_now_inner() -> Result<SyncResult, String> {
                     updated_at: now.clone(),
                     deleted: true,
                     data: None,
+                    scope: scope_of(connection.shared.contains(&key)),
                 });
             }
         }

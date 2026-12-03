@@ -383,6 +383,15 @@ label {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
+.tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.tabs button {
+  white-space: nowrap;
+}
+
 .tab-count {
   margin-left: 6px;
   color: var(--text-muted);

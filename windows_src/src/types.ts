@@ -25,6 +25,8 @@ export type AliasEntry = {
   updatedAt: string;
   // Synced to the user's other devices (only meaningful when sync is on).
   global?: boolean;
+  // Also synced to other operating systems ("All devices").
+  everywhere?: boolean;
 };
 
 export type CommandFileCandidate = {
@@ -91,6 +93,8 @@ export type AliasForm = {
   customCommand: string;
   // "All my devices" choice; undefined means the default for new entries.
   global?: boolean;
+  // Also synced to other operating systems ("All devices").
+  everywhere?: boolean;
 };
 
 // Suggestions share the regular form fields so command generation and direct
@@ -157,6 +161,8 @@ export type Automation = {
   updatedAt: string;
   // Synced to the user's other devices (only meaningful when sync is on).
   global?: boolean;
+  // Also synced to other operating systems ("All devices").
+  everywhere?: boolean;
 };
 
 export type SyncStatus = {

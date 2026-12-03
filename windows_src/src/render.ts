@@ -314,7 +314,7 @@ export function render() {
               : ""
           }
 
-          ${renderShareChoice("create", state.form.global ?? defaultGlobal())}
+          ${renderShareChoice("create", state.form.global ?? defaultGlobal(), Boolean(state.form.everywhere))}
 
           <div class="preview">
             <span>Preview</span>
@@ -344,7 +344,7 @@ export function render() {
                           data-id="${alias.id}"
                         ><i data-lucide="star"></i></button>
                         <div class="row-main">
-                          <span class="alias-name">${escapeHtml(alias.name)}${renderGlobalBadge(alias.global)}</span>
+                          <span class="alias-name">${escapeHtml(alias.name)}${renderGlobalBadge(alias.global, alias.everywhere)}</span>
                           <span class="alias-action">${actionLabels[alias.action]}</span>
                           <code>${escapeHtml(alias.commandPreview)}</code>
                           <span class="created">Created ${formatDate(alias.createdAt)}</span>

@@ -8,8 +8,8 @@
 //   GET  /api/health                         -> { ok, name, protocol }
 //   POST /api/login  { username, password, device?, kind? } -> { token }
 //   POST /api/logout                         -> { ok }
-//   POST /api/sync   { platform, since, clientTime, changes: [...] }
-//     -> { revision, fullResync, changes: [{ kind, id, updatedAt, deleted, data, revision }] }
+//   POST /api/sync   { platform, since, clientTime, changes: [{ ..., scope }] }
+//     -> { revision, fullResync, changes: [{ kind, id, updatedAt, deleted, data, revision, scope }] }
 //   GET  /api/events?platform=macos          -> Server-Sent Events: "change" on every update
 //
 // Web dashboard (served at /, same login):
@@ -24,6 +24,9 @@
 // Conflicts are resolved per item by "last write wins" on `updatedAt`, after
 // correcting the sending device's clock. Each operating system (macos, linux,
 // windows) has its own space, because a zsh alias does not work in cmd.exe.
+// Entries the user marks "All my devices" (git, docker, npm …) live in the
+// extra "shared" space that every operating system syncs as well. A change's
+// `scope` is "platform" (default) or "shared".
 
 "use strict";
 
@@ -32,8 +35,11 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const PLATFORMS = new Set(["macos", "linux", "windows"]);
+// Entries for every operating system.
+const SHARED = "shared";
+const SPACES = new Set([...PLATFORMS, SHARED]);
 const KINDS = new Set(["alias", "automation"]);
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_ITEM_BYTES = 256 * 1024;
@@ -239,35 +245,47 @@ class Store {
     }
     const correct = (timestamp) => new Date(Math.min(Date.parse(timestamp) - offset, now)).toISOString();
 
-    const space = this.space(platform);
     const rejected = new Set();
-    let changed = false;
+    const touched = new Set();
     for (const change of changes) {
+      const target = change.scope === "shared" ? SHARED : platform;
+      const other = target === SHARED ? platform : SHARED;
       const key = `${change.kind}:${change.id}`;
       const updatedAt = correct(change.updatedAt);
-      const existing = space.items[key];
+      const existing = this.space(target).items[key];
       if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) {
         // The device lost: make sure it hears about the version that won.
-        rejected.add(key);
+        rejected.add(`${target}|${key}`);
         continue;
+      }
+      // Moved between "all my Macs" and "all my devices": the copy in the
+      // other space is removed, so no device keeps both.
+      const moved = this.space(other).items[key];
+      if (!change.deleted && moved && !moved.deleted) {
+        this.writeItem(other, change.kind, change.id, { updatedAt, deleted: true, data: null, by: session.name });
+        touched.add(other);
       }
       // The stored copy carries the corrected time, so every device agrees on it.
       const data = change.data ? { ...change.data, updatedAt } : null;
-      this.writeItem(platform, change.kind, change.id, { updatedAt, deleted: change.deleted, data, by: session.name });
-      changed = true;
+      this.writeItem(target, change.kind, change.id, { updatedAt, deleted: change.deleted, data, by: session.name });
+      touched.add(target);
     }
-    if (changed) this.save();
-    if (changed) this.notify(platform);
+    if (touched.size) this.save();
+    for (const space of touched) this.notify(space);
 
     // A device that has not synced since before old deletions were cleaned up
     // gets the complete list, so it can tell what was removed meanwhile.
     const fullResync = since > 0 && since < (this.data.purgedRevision ?? 0);
-    const outgoing = Object.entries(space.items)
-      .filter(([key, item]) => fullResync || item.revision > since || rejected.has(key))
-      .map(([, item]) => item)
-      .sort((left, right) => left.revision - right.revision)
-      .map(({ kind, id, updatedAt, deleted, data, revision }) => ({ kind, id, updatedAt, deleted, data, revision }));
-    return { revision: this.data.revision, fullResync, changes: outgoing };
+    const outgoing = [];
+    for (const [space, scope] of [[platform, "platform"], [SHARED, "shared"]]) {
+      for (const [key, item] of Object.entries(this.space(space).items)) {
+        if (fullResync || item.revision > since || rejected.has(`${space}|${key}`)) outgoing.push({ item, scope });
+      }
+    }
+    const result = outgoing
+      .sort((left, right) => left.item.revision - right.item.revision)
+      .map(({ item: { kind, id, updatedAt, deleted, data, revision }, scope }) => ({ kind, id, updatedAt, deleted, data, revision, scope }));
+    return { revision: this.data.revision, fullResync, changes: result };
   }
 
   deleteItem(platform, kind, id, by) {
@@ -289,25 +307,35 @@ class Store {
 
   // Same name, different entries: usually the same alias created on two
   // devices before they were synced.
+  // An entry for all devices also clashes with a same-named one of a single
+  // operating system, because both end up on those computers.
+  conflictSpaces(space) {
+    return space === SHARED ? [SHARED] : [space, SHARED];
+  }
+
   conflicts() {
     const result = [];
-    for (const platform of PLATFORMS) {
+    for (const space of SPACES) {
       const groups = new Map();
-      for (const item of Object.values(this.space(platform).items)) {
-        if (item.deleted || !item.data?.name) continue;
-        const key = `${item.kind}:${item.data.name}`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(item);
+      for (const candidate of this.conflictSpaces(space)) {
+        for (const item of Object.values(this.space(candidate).items)) {
+          if (item.deleted || !item.data?.name) continue;
+          const key = `${item.kind}:${item.data.name}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push({ item, space: candidate });
+        }
       }
-      for (const [key, items] of groups) {
-        if (items.length < 2) continue;
+      for (const [key, entries] of groups) {
+        if (entries.length < 2) continue;
+        // Clashes only among shared entries are reported once, under "shared".
+        if (space !== SHARED && entries.every((entry) => entry.space === SHARED)) continue;
         result.push({
-          platform,
-          kind: items[0].kind,
+          platform: space,
+          kind: entries[0].item.kind,
           name: key.slice(key.indexOf(":") + 1),
-          entries: items
-            .sort((left, right) => (right.updatedAt > left.updatedAt ? 1 : -1))
-            .map((item) => ({ id: item.id, by: item.by, updatedAt: item.updatedAt, data: item.data }))
+          entries: entries
+            .sort((left, right) => (right.item.updatedAt > left.item.updatedAt ? 1 : -1))
+            .map(({ item, space: from }) => ({ id: item.id, space: from, by: item.by, updatedAt: item.updatedAt, data: item.data }))
         });
       }
     }
@@ -315,19 +343,25 @@ class Store {
   }
 
   resolveConflict(platform, kind, keepId, by) {
-    const space = this.space(platform);
-    const keep = space.items[`${kind}:${keepId}`];
+    const spaces = this.conflictSpaces(platform);
+    const keepSpace = spaces.find((space) => this.space(space).items[`${kind}:${keepId}`]);
+    const keep = keepSpace && this.space(keepSpace).items[`${kind}:${keepId}`];
     if (!keep || keep.deleted) throw new HttpError(404, "This entry no longer exists.");
-    const others = Object.values(space.items).filter(
-      (item) => item.kind === kind && !item.deleted && item.id !== keepId && item.data?.name === keep.data?.name
+    const others = spaces.flatMap((space) =>
+      Object.values(this.space(space).items)
+        .filter((item) => item.kind === kind && !item.deleted && item.data?.name === keep.data?.name)
+        .filter((item) => !(space === keepSpace && item.id === keepId))
+        .map((item) => ({ item, space }))
     );
     if (!others.length) throw new HttpError(409, "There is no conflict for this name anymore.");
-    for (const other of others) this.writeItem(platform, kind, other.id, { updatedAt: nowIso(), deleted: true, data: null, by });
+    for (const { item, space } of others) {
+      this.writeItem(space, kind, item.id, { updatedAt: nowIso(), deleted: true, data: null, by });
+    }
     // Devices that skipped the kept entry because of the name clash get it again,
     // after the deletions above.
     this.reemit(keep);
     this.save();
-    this.notify(platform);
+    for (const space of spaces) this.notify(space);
   }
 
   // ----- maintenance -----
@@ -338,7 +372,7 @@ class Store {
   purgeTombstones(now = Date.now()) {
     const cutoff = now - this.tombstoneDays * DAY_MS;
     let purged = 0;
-    for (const platform of PLATFORMS) {
+    for (const platform of SPACES) {
       const items = this.space(platform).items;
       for (const [key, item] of Object.entries(items)) {
         if (item.deleted && Date.parse(item.updatedAt) < cutoff) {
@@ -403,7 +437,7 @@ class Store {
     }
     this.createBackup("before-restore");
     const now = nowIso();
-    for (const platform of PLATFORMS) {
+    for (const platform of SPACES) {
       const target = backup.spaces?.[platform]?.items ?? {};
       const current = this.space(platform).items;
       for (const [key, item] of Object.entries(current)) {
@@ -425,7 +459,8 @@ class Store {
   notify(platform) {
     const message = `event: change\ndata: ${JSON.stringify({ platform, revision: this.data.revision })}\n\n`;
     for (const listener of this.listeners) {
-      if (listener.platform === "all" || listener.platform === platform) listener.response.write(message);
+      // Shared entries concern every operating system.
+      if (listener.platform === "all" || listener.platform === platform || platform === SHARED) listener.response.write(message);
     }
   }
 
@@ -434,7 +469,7 @@ class Store {
   overview(currentSession) {
     const platforms = {};
     const recent = [];
-    for (const platform of PLATFORMS) {
+    for (const platform of SPACES) {
       const items = Object.values(this.space(platform).items);
       const live = items.filter((item) => !item.deleted);
       platforms[platform] = {
@@ -588,7 +623,8 @@ function validateChanges(changes) {
   if (!Array.isArray(changes)) throw new HttpError(400, "changes must be a list.");
   return changes.map((change) => {
     if (!change || typeof change !== "object") throw new HttpError(400, "Invalid change.");
-    const { kind, id, updatedAt, deleted, data } = change;
+    const { kind, id, updatedAt, deleted, data, scope } = change;
+    if (scope !== undefined && scope !== "platform" && scope !== "shared") throw new HttpError(400, "Unknown scope.");
     if (!KINDS.has(kind)) throw new HttpError(400, "Unknown item kind.");
     if (typeof id !== "string" || !id.trim() || id.length > 200) throw new HttpError(400, "Invalid item id.");
     if (!validTimestamp(updatedAt)) throw new HttpError(400, "Invalid updatedAt timestamp.");
@@ -597,12 +633,12 @@ function validateChanges(changes) {
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new HttpError(400, "Missing item data.");
       if (Buffer.byteLength(JSON.stringify(data)) > MAX_ITEM_BYTES) throw new HttpError(413, "An item is too large.");
     }
-    return { kind, id, updatedAt, deleted, data: deleted ? null : data };
+    return { kind, id, updatedAt, deleted, data: deleted ? null : data, scope: scope ?? "platform" };
   });
 }
 
 function requireEntry(body) {
-  if (!PLATFORMS.has(body.platform) || !KINDS.has(body.kind) || typeof body.id !== "string") {
+  if (!SPACES.has(body.platform) || !KINDS.has(body.kind) || typeof body.id !== "string") {
     throw new HttpError(400, "Invalid entry.");
   }
 }
@@ -718,7 +754,7 @@ function createServer({ username, password, dataDir, backupKeep, tombstoneDays, 
 
         case "GET /api/items": {
           const platform = url.searchParams.get("platform");
-          if (!PLATFORMS.has(platform)) throw new HttpError(400, "Unknown platform.");
+          if (!SPACES.has(platform)) throw new HttpError(400, "Unknown platform.");
           return sendJson(response, 200, { items: store.items(platform, url.searchParams.get("deleted") === "1") });
         }
 

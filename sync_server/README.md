@@ -3,8 +3,10 @@
 Keep your aliases and automations the same on all your computers, through a small server that runs on your own hardware, for example a Raspberry Pi. There is no cloud and no account with anyone else.
 
 - Works with EasyAlias for macOS, Linux and Windows.
-- Only entries you mark as **All my Macs** / **All my Linux PCs** / **All my Windows PCs** are synced. Entries set to **This Mac only** / **This PC only** never leave the computer.
-- Each operating system has its own space, so a Mac only syncs with other Macs and a Windows PC with other Windows PCs (a zsh alias would not work in `cmd.exe` anyway).
+- Each entry has three choices:
+  - **This Mac only** / **This PC only**: never leaves the computer.
+  - **All my Macs** / **All my Linux PCs** / **All my Windows PCs**: only computers with the same operating system. Good for shell-specific commands, a zsh alias would not work in `cmd.exe`.
+  - **All devices**: every computer, whatever the system. Good for `git`, `docker`, `npm` and the like. Folder paths are sent relative to your home folder (`~/Projects/app`), and each computer builds its own command from them.
 - Changes reach your other devices within a second or two.
 - If the same entry was changed on two devices, the newer change wins. A device with a wrong clock cannot win by accident: the server corrects its timestamps.
 - Every entry keeps its last 20 versions, so you can go back in the dashboard.
@@ -41,7 +43,7 @@ The data lives in the Docker volume `easyalias-data`.
 
 Open `http://<your-server>:8787` in a browser and sign in with the same username and password. The dashboard shows:
 
-- how many aliases and automations are synced, per operating system, with search and filters
+- how many aliases and automations are synced, per operating system and for **All devices**, with search and filters
 - every signed-in device with its name, operating system and when it last synced. **Revoke** signs a lost or old device out.
 - the latest changes, including what was removed and from which device
 - **Remove** next to an entry deletes it on every device. It moves to the Trash in EasyAlias.
@@ -61,7 +63,7 @@ Browser sessions end when you close the tab or after a week without use. The pag
 2. Enter the server address (for example `raspberrypi.local` or `192.168.1.20`), the port (`8787`), and your username and password.
 3. Click **Connect**.
 
-When creating or editing an alias or automation, you can now choose **This Mac only** or **All my Macs** (on Linux and Windows: **This PC only** or **All my Linux PCs** / **All my Windows PCs**). New entries default to sharing. Existing entries stay local until you switch them.
+When creating or editing an alias or automation, you can now choose **This Mac only**, **All my Macs** or **All devices** (on Linux and Windows: **This PC only**, **All my Linux PCs** / **All my Windows PCs** or **All devices**). New entries default to the computers with the same system. Existing entries stay local until you switch them.
 
 EasyAlias syncs automatically after every change and when it starts. It keeps a connection open to the server, so changes from your other computers arrive right away. Every five minutes it also checks as a fallback. **Sync now** in the settings does it right away. The password is only used to sign in. EasyAlias stores a device token in `.easyalias/sync.json` in your home folder (on macOS and Linux readable only by your user).
 
@@ -102,7 +104,7 @@ npm test
 
 | Endpoint | Auth | Purpose |
 | --- | --- | --- |
-| `GET /api/health` | none | `{ ok, name: "easyalias-sync", protocol: 2 }` |
+| `GET /api/health` | none | `{ ok, name: "easyalias-sync", protocol: 3 }` |
 | `POST /api/login` | none | `{ username, password }` → `{ token }`. Too many failures → `429`. |
 | `POST /api/logout` | Bearer token | Signs this device out. |
 | `POST /api/sync` | Bearer token | `{ platform, since, clientTime, changes[] }` → `{ revision, fullResync, changes[] }` |
@@ -118,4 +120,4 @@ npm test
 | `GET /api/backups/download?name=` | Bearer token | Downloads a backup, or the current data without `name`. |
 | `POST /api/backups/restore` | Bearer token | `{ name }` or `{ backup }` restores a backup on every device. |
 
-A change is `{ kind: "alias" | "automation", id, updatedAt, deleted, data }`. With `clientTime` the server measures how far the device's clock is off and corrects `updatedAt`; timestamps in the future are capped at the server's time. The server keeps an item only if its corrected `updatedAt` is newer than the stored copy, and otherwise sends its own version back. It returns everything with a revision above `since`. When `since` is older than the last clean-up of deleted entries, it answers with `fullResync: true` and every live entry; entries the device knows but that are missing there were deleted. Tokens are stored as hashes. Data is written atomically to `data/store.json`.
+A change is `{ kind: "alias" | "automation", id, updatedAt, deleted, data, scope }`. `scope` is `"platform"` (default, the operating system in `platform`) or `"shared"` (all devices); the answer contains both and tags each change with its scope. When an entry switches scope, the copy in the other space is removed. The dashboard endpoints accept `platform=shared` for entries for all devices. With `clientTime` the server measures how far the device's clock is off and corrects `updatedAt`; timestamps in the future are capped at the server's time. The server keeps an item only if its corrected `updatedAt` is newer than the stored copy, and otherwise sends its own version back. It returns everything with a revision above `since`. When `since` is older than the last clean-up of deleted entries, it answers with `fullResync: true` and every live entry; entries the device knows but that are missing there were deleted. Tokens are stored as hashes. Data is written atomically to `data/store.json`.

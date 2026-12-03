@@ -357,7 +357,7 @@ export function renderAutomationResults(sortedAutomations: Automation[]) {
                   ><i data-lucide="keyboard"></i></button>
                   <button class="automation-terminal-button" type="button" title="Open working directory in terminal" aria-label="Open ${escapeHtml(automation.name)} in terminal" aria-expanded="${state.terminalPickerAutomationId === automation.id}" data-automation-action="toggle-terminal-picker" data-id="${escapeHtml(automation.id)}" ${state.automationRun?.running ? "disabled" : ""}><i data-lucide="square-terminal"></i></button>
                   <div>
-                    <strong>${escapeHtml(automation.name)}</strong>${renderGlobalBadge(automation.global)}
+                    <strong>${escapeHtml(automation.name)}</strong>${renderGlobalBadge(automation.global, automation.everywhere)}
                     <code>${escapeHtml(automation.path)}</code>
                     <div class="automation-card-chips">
                       ${

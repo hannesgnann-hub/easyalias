@@ -26,6 +26,10 @@ pub(crate) struct AliasEntry {
     // this computer.
     #[serde(default)]
     pub(crate) global: bool,
+    // Shared with every operating system ("all my devices"), not only this
+    // one. Only meaningful together with `global`.
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 // A conservative, single-line alias found in a shell startup file. The source
@@ -174,6 +178,10 @@ pub(crate) struct Automation {
     // this computer.
     #[serde(default)]
     pub(crate) global: bool,
+    // Shared with every operating system ("all my devices"), not only this
+    // one. Only meaningful together with `global`.
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -441,6 +449,9 @@ pub(crate) struct SyncConnection {
     // Tells which global items changed locally and which ones were deleted.
     #[serde(default)]
     pub(crate) known: std::collections::BTreeMap<String, String>,
+    // Keys of the known entries that live in the shared space.
+    #[serde(default)]
+    pub(crate) shared: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -475,6 +486,9 @@ pub(crate) struct SyncChange {
     pub(crate) deleted: bool,
     #[serde(default)]
     pub(crate) data: Option<serde_json::Value>,
+    // "platform" (this operating system) or "shared" (all devices).
+    #[serde(default)]
+    pub(crate) scope: String,
 }
 
 #[derive(Debug, Deserialize)]

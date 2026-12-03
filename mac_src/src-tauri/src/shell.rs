@@ -344,6 +344,7 @@ pub(crate) fn import_shell_aliases(
             created_at: timestamp.clone(),
             updated_at: timestamp.clone(),
             global: false,
+            everywhere: false,
         });
     }
     aliases.sort_by(|left, right| left.name.cmp(&right.name));

@@ -90,7 +90,8 @@ export async function upsertAlias(event: SubmitEvent) {
     favorite: false,
     createdAt: timestamp,
     updatedAt: timestamp,
-    global: syncEnabled() ? (state.form.global ?? defaultGlobal()) : false
+    global: syncEnabled() ? (state.form.global ?? defaultGlobal()) : false,
+    everywhere: syncEnabled() ? Boolean((state.form.global ?? defaultGlobal()) && state.form.everywhere) : false
   };
 
   state.appState = {
@@ -98,7 +99,7 @@ export async function upsertAlias(event: SubmitEvent) {
     aliases: [...state.appState.aliases, nextAlias]
   };
 
-  state.form = { ...emptyForm, global: state.form.global };
+  state.form = { ...emptyForm, global: state.form.global, everywhere: state.form.everywhere };
   await saveState();
 }
 

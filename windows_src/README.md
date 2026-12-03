@@ -380,8 +380,7 @@ Values persist in `~\.easyalias\settings.json` and are mirrored to `localStorage
 Optionally, EasyAlias keeps chosen aliases and automations the same on all your Windows PCs through the self-hosted [EasyAlias Sync Server](../sync_server/README.md). The server runs in Docker on your own hardware, for example a Raspberry Pi.
 
 - **Settings → Sync → On**, then enter the server address, port, username and password and click **Connect**. If Sync is off, no sync controls appear anywhere.
-- Every alias and automation has a **This PC only** / **All my Windows PCs** choice. New entries default to **All my Windows PCs**. Only those are synced.
-- Windows computers only sync with each other, because a cmd.exe alias would not work on another operating system.
+- Every alias and automation has a **This PC only** / **All my Windows PCs** / **All devices** choice. **All my Windows PCs** stays with computers of the same system; **All devices** also reaches your other operating systems, which suits commands like `git`, `docker` or `npm`. New entries default to **All my Windows PCs**. Only shared entries are synced.
 - Changes from your other PCs arrive right away. EasyAlias also syncs after every change, at startup and every five minutes as a fallback. The newer change wins, and remote deletions land in the Trash. Hotkeys and schedules stay per PC.
 - The connection is stored in `~\.easyalias\sync.json`: the server address, username and a device token. The password is not stored.
 

@@ -201,7 +201,7 @@ export function renderSyncCard() {
         <button class="primary-button" type="button" data-sync-action="sync-now" ${busy ? "disabled" : ""}>${state.syncBusy ? "Syncing…" : "Sync now"}</button>
         <button class="ghost-button" type="button" data-sync-action="disconnect" ${busy ? "disabled" : ""}>Disconnect</button>
       </div>
-      <p class="sync-hint">Entries set to <strong>All my Linux PCs</strong> sync automatically. Hotkeys and schedules stay on each PC.</p>`;
+      <p class="sync-hint">Entries set to <strong>All my Linux PCs</strong> or <strong>All devices</strong> sync automatically. Use <strong>All devices</strong> for commands that work on Mac, Linux and Windows, like git, docker or npm. Hotkeys and schedules stay on each PC.</p>`;
   } else if (enabled) {
     body = `
       <form class="sync-form" id="sync-form">
@@ -260,33 +260,43 @@ export function bindSyncCard(root: HTMLElement) {
   });
 }
 
-// "This PC only" / "All my Linux PCs" choice for an alias or automation.
-export function renderShareChoice(target: "create" | "edit" | "automation", global: boolean) {
+// "This PC only" / "All my Linux PCs" / "All devices" choice for an alias or automation.
+// "All devices" is for commands that work on every operating system (git,
+// docker, npm …); the others stay with Linux PCs.
+export function renderShareChoice(target: "create" | "edit" | "automation", global: boolean, everywhere: boolean) {
   if (!syncEnabled()) return "";
   const labelId = `share-choice-${target}`;
+  const value = !global ? "local" : everywhere ? "everywhere" : "global";
+  const option = (key: string, label: string) =>
+    `<button type="button" class="settings-segment-option ${value === key ? "is-selected" : ""}" aria-pressed="${value === key}" data-share-target="${target}" data-value="${key}"><span>${label}</span></button>`;
   return `
     <div class="share-choice">
       <span class="share-choice-label" id="${labelId}">Sync</span>
       <div class="settings-segment" role="group" aria-labelledby="${labelId}">
-        <button type="button" class="settings-segment-option ${!global ? "is-selected" : ""}" aria-pressed="${!global}" data-share-target="${target}" data-value="local"><span>This PC only</span></button>
-        <button type="button" class="settings-segment-option ${global ? "is-selected" : ""}" aria-pressed="${global}" data-share-target="${target}" data-value="global"><span>All my Linux PCs</span></button>
+        ${option("local", "This PC only")}
+        ${option("global", "All my Linux PCs")}
+        ${option("everywhere", "All devices")}
       </div>
     </div>`;
 }
 
-export function renderGlobalBadge(global: boolean | undefined) {
-  return syncEnabled() && global ? `<span class="global-badge" title="Synced to all your Linux PCs">All PCs</span>` : "";
+export function renderGlobalBadge(global: boolean | undefined, everywhere?: boolean) {
+  if (!syncEnabled() || !global) return "";
+  return everywhere
+    ? `<span class="global-badge" title="Synced to all your devices: Mac, Linux and Windows">All devices</span>`
+    : `<span class="global-badge" title="Synced to all your Linux PCs">All PCs</span>`;
 }
 
 // One delegated listener for every share choice, wherever it is rendered.
 document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-share-target]");
   if (!button) return;
-  const global = button.dataset.value === "global";
+  const global = button.dataset.value !== "local";
+  const everywhere = button.dataset.value === "everywhere";
   const target = button.dataset.shareTarget;
-  if (target === "create") state.form = { ...state.form, global };
-  if (target === "edit" && state.editForm) state.editForm = { ...state.editForm, global };
-  if (target === "automation" && state.automationEditor) state.automationEditor = { ...state.automationEditor, global };
+  if (target === "create") state.form = { ...state.form, global, everywhere };
+  if (target === "edit" && state.editForm) state.editForm = { ...state.editForm, global, everywhere };
+  if (target === "automation" && state.automationEditor) state.automationEditor = { ...state.automationEditor, global, everywhere };
   render();
 });
 

@@ -7,7 +7,9 @@
 const PLATFORMS = [
   ["macos", "macOS"],
   ["linux", "Linux"],
-  ["windows", "Windows"]
+  ["windows", "Windows"],
+  // Entries the apps mark "All devices": synced to every operating system.
+  ["shared", "All devices"]
 ];
 const REFRESH_MS = 30000;
 // Devices whose clock is off by more than this get a note (the server corrects it).
@@ -20,6 +22,8 @@ const state = {
   items: [],
   platform: "macos",
   view: "active",
+  // Opened "History" sections survive live refreshes.
+  openHistory: new Set(),
   kind: "all",
   query: "",
   online: true
@@ -207,7 +211,8 @@ function lastLiveVersion(item) {
 function renderHistory(item) {
   const history = item.history || [];
   if (!history.length) return null;
-  const details = el("details", { className: "history" }, [
+  const key = `${state.platform}:${item.kind}:${item.id}`;
+  const details = el("details", { className: "history", attrs: { "data-history": key } }, [
     el("summary", { text: `History · ${plural(history.length, "earlier version")}` })
   ]);
   const list = el("ol", { className: "history-list" });
@@ -239,6 +244,7 @@ function renderHistory(item) {
     list.append(row);
   });
   details.append(list);
+  if (state.openHistory.has(key)) details.open = true;
   return details;
 }
 
@@ -291,7 +297,9 @@ function renderEntries() {
     else if (state.view === "removed") {
       empty.textContent = `Nothing was removed on ${platformLabel(state.platform)} in the last ${state.overview?.tombstoneDays ?? 90} days.`;
     } else {
-      empty.textContent = `No synced entries for ${platformLabel(state.platform)} yet. In EasyAlias, switch an alias or automation to “All my Macs”.`;
+      empty.textContent = state.platform === "shared"
+        ? "No entries for all devices yet. In EasyAlias, set an alias or automation to “All devices”."
+        : `No synced entries for ${platformLabel(state.platform)} yet. In EasyAlias, switch an alias or automation to “All my Macs” or “All my PCs”.`;
     }
   }
 }
@@ -334,7 +342,8 @@ function renderConflicts() {
       const kind = conflict.kind === "alias" ? "Alias" : "Automation";
       const options = el("ul", { className: "conflict-options" });
       for (const entry of conflict.entries) {
-        const by = entry.by ? ` · from ${entry.by}` : "";
+        const where = entry.space === "shared" ? " · for all devices" : entry.space ? ` · ${platformLabel(entry.space)} only` : "";
+        const by = `${where}${entry.by ? ` · from ${entry.by}` : ""}`;
         options.append(el("li", { className: "conflict-option" }, [
           el("div", {}, [
             el("code", { className: "entry-command", text: commandFor({ kind: conflict.kind, data: entry.data }) }),
@@ -569,6 +578,14 @@ $("search").addEventListener("input", (event) => {
   state.query = event.target.value;
   renderEntries();
 });
+
+// "toggle" does not bubble, so listen in the capture phase.
+$("entry-list").addEventListener("toggle", (event) => {
+  const key = event.target.dataset?.history;
+  if (!key) return;
+  if (event.target.open) state.openHistory.add(key);
+  else state.openHistory.delete(key);
+}, true);
 
 $("entry-list").addEventListener("click", async (event) => {
   const restore = event.target.closest("button[data-restore-version]");

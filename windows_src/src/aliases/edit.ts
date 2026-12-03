@@ -24,7 +24,8 @@ export function openEditModal(id: string) {
     path: alias.path,
     action: alias.action,
     customCommand: alias.customCommand ?? "",
-    global: Boolean(alias.global)
+    global: Boolean(alias.global),
+    everywhere: Boolean(alias.everywhere)
   };
   state.editError = "";
   clearMessages();
@@ -75,7 +76,8 @@ export async function updateAlias(event: SubmitEvent) {
     favorite: Boolean(existing.favorite),
     createdAt: existing.createdAt,
     updatedAt: nowIso(),
-    global: syncEnabled() ? Boolean(state.editForm.global) : Boolean(existing.global)
+    global: syncEnabled() ? Boolean(state.editForm.global) : Boolean(existing.global),
+    everywhere: syncEnabled() ? Boolean(state.editForm.global && state.editForm.everywhere) : Boolean(existing.everywhere)
   };
 
   state.appState = {
@@ -173,7 +175,7 @@ export function renderEditModal() {
             : ""
         }
 
-        ${renderShareChoice("edit", Boolean(state.editForm.global))}
+        ${renderShareChoice("edit", Boolean(state.editForm.global), Boolean(state.editForm.everywhere))}
 
         <div class="preview modal-preview">
           <span>Preview</span>

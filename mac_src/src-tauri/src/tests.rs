@@ -63,6 +63,7 @@ fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
         created_at: "2026-08-13T18:00:00.000Z".to_string(),
         updated_at: "2026-08-13T18:00:00.000Z".to_string(),
         global: false,
+        everywhere: false,
     }
 }
 
@@ -84,6 +85,7 @@ fn test_automation(id: &str, name: &str, command: &str) -> Automation {
         created_at: "2026-08-25T12:00:00.000Z".to_string(),
         updated_at: "2026-08-25T12:00:00.000Z".to_string(),
         global: false,
+        everywhere: false,
     }
 }
 
@@ -502,6 +504,7 @@ fn accepts_a_valid_sequential_automation() {
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
         global: false,
+        everywhere: false,
     };
 
     assert!(validate_automations(&[automation]).is_ok());
@@ -526,6 +529,7 @@ fn rejects_invalid_automation_steps() {
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
         global: false,
+        everywhere: false,
     };
 
     let validation_error = validate_automations(&[automation]).unwrap_err();
@@ -1177,6 +1181,7 @@ fn remote_changes_respect_unsent_local_edits_names_and_hotkeys() {
             updated_at: updated.to_string(),
             deleted: false,
             data: serde_json::to_value(alias).ok(),
+            scope: String::new(),
         }
     };
     let mut newer_local = test_alias("a1", "gs", "git status -sb");
@@ -1213,6 +1218,7 @@ fn remote_changes_respect_unsent_local_edits_names_and_hotkeys() {
                 updated_at: remote_automation.updated_at.clone(),
                 deleted: false,
                 data: serde_json::to_value(&remote_automation).ok(),
+                scope: String::new(),
             },
         ],
         &mut local,
@@ -1228,7 +1234,7 @@ fn remote_changes_respect_unsent_local_edits_names_and_hotkeys() {
     // A remote deletion moves the shared alias to the Trash, never deletes it for good.
     let outcome = apply_remote_changes(
         &mut connection,
-        vec![SyncChange { kind: "alias".to_string(), id: "b2".to_string(), updated_at: "2026-12-03T13:00:00.000Z".to_string(), deleted: true, data: None }],
+        vec![SyncChange { kind: "alias".to_string(), id: "b2".to_string(), updated_at: "2026-12-03T13:00:00.000Z".to_string(), deleted: true, data: None, scope: String::new() }],
         &mut local,
         42,
     );
@@ -1310,10 +1316,96 @@ fn two_macs_sync_through_the_sync_server() {
     assert!(after_delete.state.aliases.iter().any(|alias| alias.name == "secret"), "local aliases stay untouched");
     assert!(after_delete.trash.iter().any(|entry| entry.alias.id == "a1"));
 
+    // Entries for all devices cross operating systems; the others do not.
+    let foreign_token = ureq::post(&format!("{}/api/login", url))
+        .send_json(serde_json::json!({ "username": "hannes", "password": "secret-password", "device": "Other OS" }))
+        .unwrap()
+        .into_json::<serde_json::Value>()
+        .unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let foreign_sync = |changes: serde_json::Value| {
+        ureq::post(&format!("{}/api/sync", url))
+            .set("Authorization", &format!("Bearer {}", foreign_token))
+            .send_json(serde_json::json!({ "platform": "windows", "since": 0, "changes": changes }))
+            .unwrap()
+            .into_json::<serde_json::Value>()
+            .unwrap()
+    };
+    let foreign_alias = |id: &str, name: &str, scope: &str| {
+        serde_json::json!({
+            "kind": "alias", "id": id, "updatedAt": "2026-12-03T12:00:00.000Z", "deleted": false, "scope": scope,
+            "data": { "id": id, "name": name, "path": "~/Projects/app", "action": "navigate", "commandPreview": "something foreign",
+                      "favorite": false, "createdAt": "2026-12-03T12:00:00.000Z", "updatedAt": "2026-12-03T12:00:00.000Z", "global": true, "everywhere": true }
+        })
+    };
+    foreign_sync(serde_json::json!([foreign_alias("x1", "proj", "shared"), foreign_alias("x2", "otheronly", "platform")]));
+    let crossed = sync_now_inner().unwrap();
+    let proj = crossed.state.aliases.iter().find(|alias| alias.name == "proj").expect("shared alias arrives");
+    assert!(proj.global && proj.everywhere);
+    assert_eq!(proj.command_preview, alias_command("navigate", "~/Projects/app", ""), "built for this OS");
+    assert!(!crossed.state.aliases.iter().any(|alias| alias.name == "otheronly"));
+
+    // Sharing from here: the path is sent relative to the home folder.
+    let mut aliases = load_config_aliases().unwrap();
+    let mut docker = test_alias("d1", "dcu", "docker compose up");
+    docker.action = "navigate".to_string();
+    docker.custom_command = None;
+    docker.path = home_dir().unwrap().join("Projects").join("stack").display().to_string();
+    docker.global = true;
+    docker.everywhere = true;
+    docker.updated_at = "2026-12-03T12:30:00.000Z".to_string();
+    aliases.push(docker);
+    write_alias_files(&aliases).unwrap();
+    assert_eq!(sync_now_inner().unwrap().sent, 1);
+    let seen = foreign_sync(serde_json::json!([]));
+    let sent = seen["changes"].as_array().unwrap().iter().find(|change| change["id"] == "d1").expect("reaches the other OS");
+    assert_eq!(sent["scope"], "shared");
+    assert_eq!(sent["data"]["path"], "~/Projects/stack");
+
     // Disconnecting forgets the token; syncing then asks to connect again.
     sync_disconnect().unwrap();
     assert!(sync_now_inner().is_err());
 
     let _ = server.kill();
     let _ = server.wait();
+}
+
+#[test]
+fn moving_an_entry_to_all_devices_is_not_a_deletion() {
+    let mut alias = test_alias("a1", "dcu", "docker compose up");
+    alias.global = true;
+    let mut local = LocalData {
+        aliases: vec![alias.clone()],
+        automations: Vec::new(),
+        trash: Vec::new(),
+        automation_trash: Vec::new(),
+    };
+    let mut connection = SyncConnection::default();
+    connection.known.insert("alias:a1".to_string(), alias.updated_at.clone());
+    let mut moved = alias.clone();
+    moved.everywhere = true;
+    moved.updated_at = "2026-12-03T12:00:00.000Z".to_string();
+    let change = |deleted: bool, scope: &str| SyncChange {
+        kind: "alias".to_string(),
+        id: "a1".to_string(),
+        updated_at: moved.updated_at.clone(),
+        deleted,
+        data: if deleted { None } else { serde_json::to_value(&moved).ok() },
+        scope: scope.to_string(),
+    };
+    apply_remote_changes(&mut connection, vec![change(true, "platform"), change(false, "shared")], &mut local, 1);
+    assert_eq!(local.aliases.len(), 1);
+    assert!(local.aliases[0].everywhere);
+    assert!(local.trash.is_empty(), "nothing lands in the Trash");
+    assert!(connection.shared.contains("alias:a1"));
+
+    // A removal in the other space no longer touches it.
+    apply_remote_changes(&mut connection, vec![change(true, "platform")], &mut local, 2);
+    assert_eq!(local.aliases.len(), 1);
+    // A removal in its own space does.
+    apply_remote_changes(&mut connection, vec![change(true, "shared")], &mut local, 3);
+    assert!(local.aliases.is_empty());
+    assert_eq!(local.trash.len(), 1);
 }
