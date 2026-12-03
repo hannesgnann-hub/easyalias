@@ -1,6 +1,6 @@
 # EasyAlias
 
-[![Listed in Open-Source macOS Apps](https://img.shields.io/badge/listed%20in-Open--Source%20macOS%20Apps-0f766e)](https://github.com/serhii-londar/open-source-mac-os-apps#terminal) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/hannesgnann-hub/easyalias?style=flat)](https://github.com/hannesgnann-hub/easyalias/stargazers)
+[![Mentioned in Awesome Mac](https://awesome.re/mentioned-badge.svg)](https://github.com/jaywcjlove/awesome-mac#developer-utilities) [![Listed in Open-Source macOS Apps](https://img.shields.io/badge/listed%20in-Open--Source%20macOS%20Apps-0f766e)](https://github.com/serhii-londar/open-source-mac-os-apps#terminal) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/hannesgnann-hub/easyalias?style=flat)](https://github.com/hannesgnann-hub/easyalias/stargazers)
 
 **Turn terminal commands into shortcuts and one-click automations.** EasyAlias is a free, open-source desktop app for macOS, Windows and Linux. You manage your aliases and multi-step workflows in a UI instead of hand-editing `.zshrc` files or `.cmd` folders.
 
