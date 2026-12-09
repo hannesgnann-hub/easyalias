@@ -1,6 +1,6 @@
 [package]
 name = "easyalias"
-version = "0.1.0"
+version = "1.2.0"
 description = "A tiny Linux alias manager"
 authors = ["hannesgnann"]
 edition = "2021"

@@ -45,6 +45,7 @@ import {
   websiteUrl
 } from "./constants";
 import { defaultGlobal, renderShareChoice } from "./sync";
+import { renderUpdateBanner } from "./update";
 import { replaceAppHtml } from "./a11y";
 import { appElement } from "./dom";
 import { bindEvents } from "./events";
@@ -177,12 +178,13 @@ export function render() {
       ${
         state.appState.shellSourcePresent
           ? ""
-          : `<aside class="source-hint">
+          : `<div class="source-hint" role="note">
               <span>Automatically added to ${escapeHtml(state.appState.shellConfigFile)} on first startup:</span>
               <code>${state.appState.sourceLine}</code>
-            </aside>`
+            </div>`
       }
 
+      ${renderUpdateBanner()}
       ${
         state.notice
           ? `<div class="message-banner notice">

@@ -1548,3 +1548,47 @@ fn restored_synced_alias_survives_the_next_sync() {
     let _ = server.kill();
     let _ = server.wait();
 }
+
+#[test]
+fn update_check_compares_versions_and_picks_the_right_download() {
+    assert!(is_newer("v1.2.1", "1.2.0"));
+    assert!(is_newer("v2.0", "1.9.9"));
+    assert!(!is_newer("v1.2.0", "1.2.0"));
+    assert!(!is_newer("v1.1.1", "1.2.0"));
+    assert!(!is_newer("nightly", "1.2.0"));
+
+    let asset = |name: &str| GithubAsset {
+        name: name.to_string(),
+        browser_download_url: format!("https://example.com/{}", name),
+    };
+    // The files of the current v1.1.1 release plus x86 Linux builds.
+    let assets = vec![
+        asset("Linux_EasyAlias-1.1.1-1.aarch64.rpm"),
+        asset("Linux_EasyAlias_1.1.1_arm64.deb"),
+        asset("Linux_EasyAlias_1.1.1_amd64.deb"),
+        asset("Linux_EasyAlias-1.1.1-1.x86_64.rpm"),
+        asset("Mac_EasyAlias_1.1.1.app.zip"),
+        asset("Windows_EasyAlias_1.1.1_x64-setup.exe"),
+    ];
+    let name = |platform: &str, arch: &str, kind: &str| pick_asset(&assets, platform, arch, kind).map(|asset| asset.name.clone());
+    assert_eq!(name("macos", "aarch64", "").as_deref(), Some("Mac_EasyAlias_1.1.1.app.zip"));
+    assert_eq!(name("windows", "x86_64", "").as_deref(), Some("Windows_EasyAlias_1.1.1_x64-setup.exe"));
+    assert_eq!(name("linux", "x86_64", "deb").as_deref(), Some("Linux_EasyAlias_1.1.1_amd64.deb"));
+    assert_eq!(name("linux", "aarch64", "rpm").as_deref(), Some("Linux_EasyAlias-1.1.1-1.aarch64.rpm"));
+    // No AppImage in the release: no direct file, the release page is used.
+    assert_eq!(name("linux", "x86_64", "appimage"), None);
+
+    let release = GithubRelease {
+        tag_name: "v1.3.0".to_string(),
+        html_url: "https://github.com/hannesgnann-hub/easyalias/releases/tag/v1.3.0".to_string(),
+        published_at: None,
+        draft: false,
+        prerelease: false,
+        assets,
+    };
+    let info = update_info_from(&release, "1.2.0", "linux", "x86_64", "appimage");
+    assert!(info.available);
+    assert_eq!(info.latest_version, "1.3.0");
+    assert_eq!(info.download_url, release.html_url);
+    assert!(!update_info_from(&GithubRelease { prerelease: true, ..release }, "1.2.0", "macos", "aarch64", "").available);
+}

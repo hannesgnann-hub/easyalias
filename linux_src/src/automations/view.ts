@@ -37,6 +37,7 @@ import {
 } from "lucide";
 import { automationFilterLabels, redditUrl, repoUrl, sponsorUrl, websiteUrl, marketplaceUrl } from "../constants";
 import { renderGlobalBadge } from "../sync";
+import { renderUpdateBanner } from "../update";
 import { replaceAppHtml } from "../a11y";
 import { appElement } from "../dom";
 import { escapeHtml } from "../html";
@@ -467,6 +468,7 @@ export function renderAutomationsView() {
         <div><span>Shell</span><strong>${escapeHtml(state.appState.shellName || "bash")}</strong></div>
       </section>
 
+      ${renderUpdateBanner()}
       ${
         state.notice
           ? `<div class="message-banner notice"><span data-announce="polite">${escapeHtml(state.notice)}</span><button class="message-dismiss" type="button" title="Dismiss message" aria-label="Dismiss message" data-automation-action="dismiss-message"><i data-lucide="x"></i></button></div>`

@@ -3210,3 +3210,46 @@ h1[tabindex="-1"]:focus,
   padding: 0;
   accent-color: var(--accent);
 }
+
+/* ----- update available ----- */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border, var(--accent));
+  border-radius: 10px;
+  background: var(--accent-surface);
+  color: var(--text-strong);
+}
+
+.update-banner-text {
+  display: grid;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+
+.update-banner-text span {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.update-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-banner .primary-button,
+.update-banner .ghost-button {
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.update-card code {
+  font-size: 0.82rem;
+}

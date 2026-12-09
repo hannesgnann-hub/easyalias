@@ -123,6 +123,8 @@ export type AppSettings = {
   confirmDeletes: boolean;
   // Optional sync with a self-hosted EasyAlias Sync Server.
   syncEnabled: boolean;
+  // Look for a new GitHub release at startup and twice a day.
+  checkUpdates: boolean;
 };
 
 export type AccessibilitySetting = "keepMessages" | "largeUi" | "reduceMotion" | "confirmDeletes";

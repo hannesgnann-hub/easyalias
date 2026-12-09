@@ -29,6 +29,7 @@ import { aliasSuggestions } from "./aliases/suggestions";
 import { renderTrashDialog } from "./aliases/trash";
 import { renderAutomationsView } from "./automations/view";
 import { actionLabels, redditUrl, repoUrl, sponsorUrl, websiteUrl, marketplaceUrl } from "./constants";
+import { renderUpdateBanner } from "./update";
 import { replaceAppHtml } from "./a11y";
 import { appElement } from "./dom";
 import { bindEvents } from "./events";
@@ -160,12 +161,13 @@ export function render() {
       ${
         state.appState.pathConfigured
           ? ""
-          : `<aside class="source-hint">
+          : `<div class="source-hint" role="note">
               <span>EasyAlias adds this folder to your User PATH. Open a new terminal after first setup:</span>
               <code>${state.appState.pathEntry}</code>
-            </aside>`
+            </div>`
       }
 
+      ${renderUpdateBanner()}
       ${
         state.notice
           ? `<div class="message-banner notice">

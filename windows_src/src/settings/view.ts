@@ -11,6 +11,7 @@ import { applyAccessibilityPreferences, applyTheme, persistStoredSettings } from
 import { render } from "../render";
 import { state } from "../state";
 import { bindProfileCard, renderProfileCard } from "../profile";
+import { checkForUpdates, renderUpdateCard } from "../update";
 import { bindSyncCard, loadSyncStatus, renderSyncCard, updateSyncSchedule } from "../sync";
 import type { AccessibilitySetting, AppSettings, HotkeyBehavior, ThemePreference } from "../types";
 
@@ -47,6 +48,15 @@ export async function updateAutostart(enabled: boolean) {
   persistStoredSettings(state.appSettings);
   render();
   await saveSettingsToBackend();
+}
+
+export async function updateCheckUpdates(enabled: boolean) {
+  if (state.appSettings.checkUpdates === enabled) return;
+  state.appSettings = { ...state.appSettings, checkUpdates: enabled };
+  persistStoredSettings(state.appSettings);
+  render();
+  await saveSettingsToBackend();
+  if (enabled) void checkForUpdates(true);
 }
 
 export async function updateSyncEnabled(enabled: boolean) {
@@ -237,6 +247,8 @@ export function renderSettingsView() {
         </div>
       </div>
 
+      ${renderUpdateCard()}
+
       ${renderProfileCard()}
 
       ${renderSyncCard()}
@@ -276,6 +288,8 @@ export function renderSettingsView() {
       void updateShowSuggestions(value === "on");
     } else if (action === "set-autostart" && value) {
       void updateAutostart(value === "on");
+    } else if (action === "set-check-updates" && value) {
+      void updateCheckUpdates(value === "on");
     } else if (action === "set-sync" && value) {
       void updateSyncEnabled(value === "on");
     } else if (action === "set-accessibility" && value && button.dataset.setting) {

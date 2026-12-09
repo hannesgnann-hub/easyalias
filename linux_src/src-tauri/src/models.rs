@@ -358,6 +358,9 @@ pub(crate) struct AppSettings {
     // is hidden. The connection itself lives in ~/.easyalias/sync.json.
     #[serde(default)]
     pub(crate) sync_enabled: bool,
+    // Look for a new GitHub release at startup and twice a day.
+    #[serde(default = "default_true")]
+    pub(crate) check_updates: bool,
 }
 
 pub(crate) fn default_theme() -> String {
@@ -379,6 +382,7 @@ pub(crate) fn default_app_settings() -> AppSettings {
         reduce_motion: false,
         confirm_deletes: false,
         sync_enabled: false,
+        check_updates: true,
     }
 }
 

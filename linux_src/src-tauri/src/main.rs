@@ -34,6 +34,7 @@ mod hotkeys;
 mod marketplace;
 mod profile;
 mod sync;
+mod update;
 mod terminals;
 
 use models::*;
@@ -51,6 +52,7 @@ use hotkeys::*;
 use marketplace::*;
 use profile::*;
 use sync::*;
+use update::*;
 use terminals::*;
 
 fn main() {
@@ -184,6 +186,8 @@ fn main() {
             export_profile,
             inspect_profile,
             import_profile,
+            app_version,
+            check_for_update,
             sync_status,
             sync_connect,
             sync_disconnect,

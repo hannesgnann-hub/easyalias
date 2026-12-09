@@ -206,7 +206,8 @@ export const state: UiState = {
   largeUi: false,
   reduceMotion: false,
   confirmDeletes: false,
-  syncEnabled: false
+  syncEnabled: false,
+  checkUpdates: true
 },
   settingsBusy: false,
   settingsError: "",
