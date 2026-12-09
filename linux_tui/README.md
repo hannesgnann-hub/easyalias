@@ -39,6 +39,7 @@ Everything from the desktop app that makes sense in a terminal:
 - **Organize:** favorites, groups, a group view, search, and filters (Background, Git, Docker, Build, per group).
 - **Schedules:** fixed time, sunrise, or sunset, on chosen weekdays, through systemd user timers. They also run when the TUI is closed.
 - **Settings:** theme (terminal colors, light, dark), alias suggestions on or off, and the sunrise/sunset region.
+- **Sync (optional):** keep chosen aliases and automations the same on all your computers through your own [EasyAlias Sync Server](../sync_server/README.md). See [Sync](#sync).
 - **Help:** press `?` for the built-in tutorial and a full key reference.
 
 Not included, because they only make sense for a windowed app: global hotkeys, the tray icon, and autostart. An automation's hotkey set in the desktop app is kept when you edit it in the TUI.
@@ -48,10 +49,30 @@ Not included, because they only make sense for a windowed app: global hotkeys, t
 | Where | Keys |
 | --- | --- |
 | Everywhere | `1` `2` `3` / Tab: switch tab · `?`: help · `q`: quit |
-| Aliases | `n` new · Enter edit · Space favorite · `d` trash · `/` search · `f` filter · `s` suggestions · `i` import from shell · `b`/`B` export/import backup · `t` trash |
-| Automations | `n` new · `e` edit · Enter run · `o` last run · Space favorite · `g` group · `c` schedule · `d` trash · `/` · `f` · `b`/`B` · `t` |
+| Aliases | `n` new · Enter edit · Space favorite · `d` trash · `/` search · `f` filter · `s` suggestions · `i` import from shell · `b`/`B` export/import backup · `y` sync choice · `t` trash |
+| Automations | `n` new · `e` edit · Enter run · `o` last run · Space favorite · `g` group · `c` schedule · `d` trash · `/` · `f` · `b`/`B` · `y` sync choice · `t` |
+| Settings → Sync | Enter connect / sync now · `x` disconnect |
 | Automation editor | Ctrl+N add command · Ctrl+P add wait · Ctrl+T wait/background · Shift+↑↓ move step · Ctrl+X remove step · Ctrl+S save |
 | Run view | `s` stop · ↑↓ pick step · PgUp/PgDn scroll · `r` run again · Esc hide |
+
+## Sync
+
+Optional, with the self-hosted [EasyAlias Sync Server](../sync_server/README.md) (Docker, for example on a Raspberry Pi). It works exactly like the desktop app and uses the same `~/.easyalias/sync.json`, so on a computer with both, connect once.
+
+```bash
+easyalias-tui sync connect raspberrypi.local   # asks for username and password
+easyalias-tui sync                             # sync now (e.g. from a systemd timer)
+easyalias-tui sync status
+easyalias-tui sync disconnect
+```
+
+Or in the TUI: Settings (3) → Sync → Enter. Then press `y` on an alias or automation to choose where it syncs:
+
+- **This PC only:** never leaves this computer.
+- **All my Linux PCs** (`⇄` after the name): only other Linux computers. New entries default to this once sync is set up.
+- **All devices** (`⇄ all`): also your Macs and Windows PCs. Right for `git`, `docker` or `npm`. Entries a Mac or Windows PC shares this way arrive with a command built for Linux.
+
+While the TUI is open it syncs after every change, at start, as soon as another device changes something, and every five minutes. Deletions from other devices go to the Trash, schedules stay on each computer, and the password is never stored, only a device token. For scripts, `EASYALIAS_SYNC_PASSWORD` can be set instead of typing the password.
 
 ## Data
 
@@ -60,6 +81,7 @@ Not included, because they only make sense for a windowed app: global hotkeys, t
 | `~/.easyalias/config.json`, `aliases.sh` | yes |
 | `~/.easyalias/automations.json`, `timed-automations.json`, trash files | yes |
 | `~/.easyalias/sun-location.json` | yes |
+| `~/.easyalias/sync.json` | yes (sync server address and device token, readable only by you) |
 | `~/.easyalias/tui-settings.json` | no (theme and suggestions of the TUI only) |
 
 The TUI adds `source ~/.easyalias/aliases.sh` to the startup file of your login shell once (bash → `~/.bashrc`, zsh → `~/.zshrc`), just like the app. It does not add the app's `easya` launcher alias. Automations run in that same shell.

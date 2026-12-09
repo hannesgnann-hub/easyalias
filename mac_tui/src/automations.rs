@@ -274,7 +274,9 @@ pub(crate) fn restore_trash_automation_inner(id: &str) -> Result<AutomationTrash
         .iter()
         .position(|entry| entry.automation.id == id)
         .ok_or_else(|| "Deleted automation no longer exists.".to_string())?;
-    let automation = trash[index].automation.clone();
+    let mut automation = trash[index].automation.clone();
+    // A restore is a new change, so it wins against a deletion the sync server remembers.
+    automation.updated_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let mut automations = load_automation_entries()?;
 
     if automations

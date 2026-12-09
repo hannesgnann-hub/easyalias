@@ -451,3 +451,154 @@ fn renders_every_view_and_modal_at_small_and_large_sizes() {
         }
     }
 }
+
+// ----- sync ----------------------------------------------------------------------
+
+fn wait_until(app: &mut App, what: &str, done: impl Fn(&App) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(app) {
+        assert!(Instant::now() < deadline, "timed out waiting for: {}", what);
+        std::thread::sleep(Duration::from_millis(20));
+        app.on_tick();
+    }
+}
+
+#[test]
+fn syncs_with_the_server_and_pulls_entries_shared_by_other_systems() {
+    let server_script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sync_server/server.js");
+    if !server_script.exists() || std::process::Command::new("node").arg("--version").output().is_err() {
+        eprintln!("skipped: needs node and sync_server/server.js");
+        return;
+    }
+    let _lock = HOME_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let home = TemporaryHome::create();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut server = std::process::Command::new("node")
+        .arg(&server_script)
+        .env("EASYALIAS_USERNAME", "hannes")
+        .env("EASYALIAS_PASSWORD", "secret-password")
+        .env("PORT", port.to_string())
+        .env("DATA_DIR", home.path.join("server-data"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let url = format!("http://127.0.0.1:{}", port);
+
+    // The Mac shares docker compose with every device and keeps ll to Macs.
+    let mac_token = ureq::post(&format!("{}/api/login", url))
+        .send_json(serde_json::json!({ "username": "hannes", "password": "secret-password", "device": "MacBook" }))
+        .unwrap()
+        .into_json::<serde_json::Value>()
+        .unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mac_sync = |changes: serde_json::Value| {
+        ureq::post(&format!("{}/api/sync", url))
+            .set("Authorization", &format!("Bearer {}", mac_token))
+            .send_json(serde_json::json!({ "platform": "macos", "since": 0, "changes": changes }))
+            .unwrap()
+            .into_json::<serde_json::Value>()
+            .unwrap()
+    };
+    let mac_alias = |id: &str, name: &str, command: &str, scope: &str| {
+        serde_json::json!({
+            "kind": "alias", "id": id, "updatedAt": "2026-12-09T10:00:00.000Z", "deleted": false, "scope": scope,
+            "data": { "id": id, "name": name, "path": "", "action": "custom", "customCommand": command,
+                      "commandPreview": command, "favorite": false, "createdAt": "2026-12-09T10:00:00.000Z",
+                      "updatedAt": "2026-12-09T10:00:00.000Z", "global": true, "everywhere": scope == "shared" }
+        })
+    };
+    mac_sync(serde_json::json!([
+        mac_alias("m1", "dcu", "docker compose up -d", "shared"),
+        mac_alias("m2", "ll", "ls -lah", "platform")
+    ]));
+
+    // Connect from Settings.
+    let mut app = App::load();
+    press(&mut app, KeyCode::Char('3'));
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Down);
+    }
+    assert!(screen(&mut app, 110, 30).contains("Not connected"));
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.modal, Some(Modal::SyncConnect(_))));
+    type_text(&mut app, "127.0.0.1");
+    press(&mut app, KeyCode::Down);
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, &port.to_string());
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "hannes");
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "secret-password");
+    let connect_screen = screen(&mut app, 110, 30);
+    assert!(!connect_screen.contains("secret-password"), "the password is never shown");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.modal.is_none(), "connected: {:?}", app.message.as_ref().map(|m| m.text.clone()));
+    assert!(app.sync.status.connected);
+
+    // The shared Mac alias arrives with a Linux command; the Mac-only one does not.
+    wait_until(&mut app, "dcu from the Mac", |app| app.alias_state.aliases.iter().any(|alias| alias.name == "dcu"));
+    let dcu = app.alias_state.aliases.iter().find(|alias| alias.name == "dcu").unwrap().clone();
+    assert!(dcu.global && dcu.everywhere);
+    assert_eq!(dcu.command_preview, platform::preview_command("custom", "", "docker compose up -d"));
+    assert!(shell::generated_aliases().contains("docker compose up -d"));
+    assert!(!app.alias_state.aliases.iter().any(|alias| alias.name == "ll"));
+    press(&mut app, KeyCode::Char('1'));
+    assert!(screen(&mut app, 110, 30).contains("dcu ⇄ all"));
+
+    // Editing in the TUI keeps the sync choice (it used to be dropped).
+    press(&mut app, KeyCode::Char(' '));
+    let stored = load_config_aliases().unwrap();
+    let dcu = stored.iter().find(|alias| alias.name == "dcu").unwrap();
+    assert!(dcu.favorite && dcu.global && dcu.everywhere);
+
+    // A new alias syncs to Linux PCs by default; y makes it go everywhere.
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "gst");
+    press(&mut app, KeyCode::Down);
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Right);
+    }
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "git status --short");
+    press(&mut app, KeyCode::Enter);
+    let gst = load_config_aliases().unwrap().into_iter().find(|alias| alias.name == "gst").unwrap();
+    assert!(gst.global && !gst.everywhere, "new entries go to all Linux PCs");
+    let index = app.visible_aliases().iter().position(|&index| app.alias_state.aliases[index].name == "gst").unwrap();
+    app.alias_table.select(Some(index));
+    press(&mut app, KeyCode::Char('y'));
+    let gst = load_config_aliases().unwrap().into_iter().find(|alias| alias.name == "gst").unwrap();
+    assert!(gst.global && gst.everywhere);
+    wait_until(&mut app, "gst sent", |app| !app.sync.busy && app.pending_at_is_none());
+    let on_mac = mac_sync(serde_json::json!([]));
+    let sent = on_mac["changes"].as_array().unwrap().iter().find(|change| change["data"]["name"] == "gst");
+    assert!(sent.is_some_and(|change| change["scope"] == "shared"), "gst reached the Mac: {}", on_mac);
+
+    // Live: a change on the Mac shows up without pressing anything.
+    mac_sync(serde_json::json!([mac_alias("m3", "dps", "docker ps", "shared")]));
+    wait_until(&mut app, "dps via live update", |app| app.alias_state.aliases.iter().any(|alias| alias.name == "dps"));
+
+    // The command line works on the same connection.
+    assert!(crate::sync_command(&["status".to_string()]).is_ok());
+    assert!(crate::sync_command(&[]).is_ok());
+
+    // Disconnect from Settings.
+    press(&mut app, KeyCode::Char('3'));
+    press(&mut app, KeyCode::Char('x'));
+    press(&mut app, KeyCode::Char('y'));
+    assert!(!app.sync.status.connected);
+    assert!(app.alias_state.aliases.iter().any(|alias| alias.name == "dcu"), "entries stay after disconnecting");
+
+    let _ = server.kill();
+    let _ = server.wait();
+}

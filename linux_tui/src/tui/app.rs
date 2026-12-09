@@ -7,6 +7,7 @@ use super::theme::Theme;
 use crate::suggestions::SUGGESTIONS;
 use crate::*;
 use ratatui::widgets::TableState;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,7 +125,95 @@ pub(crate) const TRIGGERS: [(&str, &str); 3] = [
     ("sunset", "Sunset"),
 ];
 
+// Settings → Sync → connect.
+pub(crate) struct SyncConnectForm {
+    pub(crate) url: TextInput,
+    pub(crate) port: TextInput,
+    pub(crate) username: TextInput,
+    pub(crate) password: TextInput,
+    pub(crate) focus: usize,
+    pub(crate) error: String,
+}
+
+pub(crate) const SYNC_CONNECT_FIELDS: usize = 4;
+
+// Optional sync with the EasyAlias Sync Server. Files are only read and
+// written on the UI thread; a background thread does the network request.
+pub(crate) struct SyncUi {
+    pub(crate) status: SyncStatus,
+    pub(crate) busy: bool,
+    pub(crate) last_error: String,
+    pub(crate) last_synced: Option<Instant>,
+    manual: bool,
+    pending_at: Option<Instant>,
+    last_attempt: Instant,
+    seen: (Option<std::time::SystemTime>, Option<std::time::SystemTime>),
+    results_tx: Sender<(PreparedSync, Result<SyncResponse, String>)>,
+    results_rx: Receiver<(PreparedSync, Result<SyncResponse, String>)>,
+    remote_tx: Sender<()>,
+    remote_rx: Receiver<()>,
+}
+
+const SYNC_DEBOUNCE: Duration = Duration::from_millis(1500);
+// Fallback in case the live connection is blocked somewhere.
+const SYNC_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+fn modified(path: Result<PathBuf, String>) -> Option<std::time::SystemTime> {
+    fs::metadata(path.ok()?).ok()?.modified().ok()
+}
+
+// Aliases and automations as they are on disk right now. A change by this
+// TUI, the desktop app or an import shows up here and triggers a sync.
+fn data_mtimes() -> (Option<std::time::SystemTime>, Option<std::time::SystemTime>) {
+    (modified(config_file()), modified(automations_file()))
+}
+
+impl SyncUi {
+    fn new() -> Self {
+        let (results_tx, results_rx) = mpsc::channel();
+        let (remote_tx, remote_rx) = mpsc::channel();
+        let status = sync_status().unwrap_or(SyncStatus {
+            connected: false,
+            server_url: String::new(),
+            username: String::new(),
+            last_sync_at: None,
+        });
+        Self {
+            status,
+            busy: false,
+            last_error: String::new(),
+            last_synced: None,
+            manual: false,
+            pending_at: None,
+            last_attempt: Instant::now(),
+            seen: data_mtimes(),
+            results_tx,
+            results_rx,
+            remote_tx,
+            remote_rx,
+        }
+    }
+}
+
+// Where an entry syncs to, cycled with `y`.
+pub(crate) fn sync_scope_label(global: bool, everywhere: bool) -> &'static str {
+    match (global, everywhere) {
+        (false, _) => "This PC only",
+        (true, false) => "All my Linux PCs",
+        (true, true) => "All devices",
+    }
+}
+
+fn next_scope(global: bool, everywhere: bool) -> (bool, bool) {
+    match (global, everywhere) {
+        (false, _) => (true, false),
+        (true, false) => (true, true),
+        (true, true) => (false, false),
+    }
+}
+
 pub(crate) enum ConfirmAction {
+    DisconnectSync,
     DeleteAutomation(String),
     DeleteAliasForever(String),
     EmptyAliasTrash,
@@ -167,6 +256,7 @@ pub(crate) enum Modal {
         topic: usize,
         step: usize,
     },
+    SyncConnect(SyncConnectForm),
 }
 
 pub(crate) enum AutomationRow {
@@ -201,6 +291,7 @@ pub(crate) struct App {
     pub(crate) message: Option<Message>,
     pub(crate) run: Option<RunState>,
     pub(crate) tick: u64,
+    pub(crate) sync: SyncUi,
 }
 
 pub(crate) fn compare_aliases(left: &AliasEntry, right: &AliasEntry) -> std::cmp::Ordering {
@@ -414,7 +505,13 @@ impl App {
             message: None,
             run: None,
             tick: 0,
+            sync: SyncUi::new(),
         };
+        // Live updates from the sync server; idles while not connected.
+        start_sync_watch(app.sync.remote_tx.clone());
+        if app.sync.status.connected {
+            app.sync.pending_at = Some(Instant::now());
+        }
         app.alias_table.select(Some(0));
         app.automation_table.select(Some(0));
         if let Some(error) = errors.pop() {
@@ -452,6 +549,7 @@ impl App {
 
     pub(crate) fn on_tick(&mut self) {
         self.tick = self.tick.wrapping_add(1);
+        self.sync_tick();
         if let Some(message) = &self.message {
             let lifetime = if message.error {
                 Duration::from_secs(8)
@@ -618,6 +716,8 @@ impl App {
                     favorite: false,
                     created_at: timestamp.clone(),
                     updated_at: timestamp,
+                    global: self.new_entries_shared(),
+                    everywhere: false,
                 });
                 id
             }
@@ -695,6 +795,8 @@ impl App {
             favorite: false,
             created_at: timestamp.clone(),
             updated_at: timestamp,
+            global: self.new_entries_shared(),
+            everywhere: false,
         });
         match self.persist_aliases(aliases) {
             Ok(()) => {
@@ -1209,6 +1311,8 @@ impl App {
                     hotkey: None,
                     created_at: timestamp.clone(),
                     updated_at: timestamp,
+                    global: self.new_entries_shared(),
+                    everywhere: false,
                 },
                 true,
             ),
@@ -1547,6 +1651,259 @@ impl App {
             self.notice(format!("Opened {}", url));
         } else {
             self.error(format!("Link could not be opened: {}", url));
+        }
+    }
+}
+
+impl App {
+    // ----- sync -----------------------------------------------------------
+
+    // New aliases and automations go to "All my Linux PCs" once sync is set
+    // up, like in the desktop app.
+    pub(crate) fn new_entries_shared(&self) -> bool {
+        self.sync.status.connected
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pending_at_is_none(&self) -> bool {
+        self.sync.pending_at.is_none()
+    }
+
+    pub(crate) fn request_sync(&mut self, delay: Duration) {
+        if !self.sync.status.connected {
+            return;
+        }
+        let at = Instant::now() + delay;
+        self.sync.pending_at = Some(match self.sync.pending_at {
+            Some(existing) if existing < at => existing,
+            _ => at,
+        });
+    }
+
+    pub(crate) fn sync_now_manual(&mut self) {
+        if !self.sync.status.connected {
+            return;
+        }
+        self.sync.manual = true;
+        self.request_sync(Duration::ZERO);
+        self.notice("Syncing…");
+    }
+
+    fn sync_tick(&mut self) {
+        while self.sync.remote_rx.try_recv().is_ok() {
+            self.request_sync(Duration::ZERO);
+        }
+        if let Ok((prepared, response)) = self.sync.results_rx.try_recv() {
+            self.finish_background_sync(prepared, response);
+        }
+        if !self.sync.status.connected {
+            return;
+        }
+        // Check the files about once a second.
+        if self.tick % 10 == 0 {
+            let now = data_mtimes();
+            if now != self.sync.seen {
+                self.sync.seen = now;
+                self.request_sync(SYNC_DEBOUNCE);
+            }
+        }
+        if self.sync.last_attempt.elapsed() > SYNC_INTERVAL {
+            self.request_sync(Duration::ZERO);
+        }
+        let due = self.sync.pending_at.is_some_and(|at| at <= Instant::now());
+        if !due || self.sync.busy {
+            return;
+        }
+        self.sync.pending_at = None;
+        self.sync.last_attempt = Instant::now();
+        match prepare_sync() {
+            Ok(Some(prepared)) => {
+                self.sync.busy = true;
+                let results = self.sync.results_tx.clone();
+                thread::spawn(move || {
+                    let response = send_sync(&prepared);
+                    let _ = results.send((prepared, response));
+                });
+            }
+            Ok(None) => self.refresh_sync_status(),
+            Err(error) => self.sync_failed(error),
+        }
+    }
+
+    fn finish_background_sync(&mut self, prepared: PreparedSync, response: Result<SyncResponse, String>) {
+        self.sync.busy = false;
+        let result = response.and_then(|response| finish_sync(prepared, response));
+        match result {
+            Ok(summary) => {
+                self.sync.last_error.clear();
+                self.sync.last_synced = Some(Instant::now());
+                self.sync.seen = data_mtimes();
+                if summary.received > 0 || !summary.conflicts.is_empty() {
+                    self.reload_data();
+                }
+                let conflicts = if summary.conflicts.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " Skipped because the name is taken here: {}.",
+                        summary.conflicts.join(", ")
+                    )
+                };
+                if self.sync.manual {
+                    self.notice(format!("Synced: {} sent, {} received.{}", summary.sent, summary.received, conflicts));
+                } else if summary.received > 0 || !conflicts.is_empty() {
+                    self.notice(format!(
+                        "Sync: {} {} from your other devices.{}",
+                        summary.received,
+                        if summary.received == 1 { "change" } else { "changes" },
+                        conflicts
+                    ));
+                }
+            }
+            Err(error) => self.sync_failed(error),
+        }
+        self.sync.manual = false;
+        self.refresh_sync_status();
+    }
+
+    fn sync_failed(&mut self, error: String) {
+        // Background problems only show in Settings; a manual sync says so.
+        if self.sync.manual {
+            self.error(format!("Sync failed: {}", error));
+        }
+        self.sync.last_error = error;
+        self.sync.manual = false;
+    }
+
+    fn refresh_sync_status(&mut self) {
+        if let Ok(status) = sync_status() {
+            self.sync.status = status;
+        }
+    }
+
+    // Everything may have changed on disk after receiving from the server.
+    pub(crate) fn reload_data(&mut self) {
+        if let Ok(state) = load_aliases() {
+            self.alias_state = AppState {
+                import_candidates: Vec::new(),
+                ..state
+            };
+        }
+        if let Ok(trash) = list_trash() {
+            self.alias_trash = trash;
+        }
+        if let Ok(automations) = load_automations() {
+            self.automations = automations;
+        }
+        if let Ok(trash) = list_automation_trash() {
+            self.automation_trash = trash;
+        }
+        if let Ok(timed) = list_timed_automations() {
+            self.timed = timed;
+        }
+        self.clamp_alias_selection();
+        self.clamp_automation_selection();
+    }
+
+    pub(crate) fn open_sync_connect(&mut self) {
+        let status = &self.sync.status;
+        self.modal = Some(Modal::SyncConnect(SyncConnectForm {
+            url: TextInput::new(status.server_url.split("://").nth(1).unwrap_or("").split(':').next().unwrap_or("")),
+            port: TextInput::new("8787"),
+            username: TextInput::new(&status.username),
+            password: TextInput::default(),
+            focus: 0,
+            error: String::new(),
+        }));
+    }
+
+    pub(crate) fn connect_sync(&mut self, form: &SyncConnectForm) -> Result<(), String> {
+        let port = form.port.value.trim();
+        let port = if port.is_empty() {
+            None
+        } else {
+            Some(port.parse::<u16>().map_err(|_| "The port must be a number between 1 and 65535.".to_string())?)
+        };
+        let status = sync_connect(&form.url.value, port, &form.username.value, &form.password.value)?;
+        self.sync.status = status;
+        self.sync.last_error.clear();
+        // The connect stopped the old listener; listen with the new token.
+        start_sync_watch(self.sync.remote_tx.clone());
+        self.sync.manual = true;
+        self.request_sync(Duration::ZERO);
+        self.notice(format!(
+            "Connected to {}. Use y on an alias or automation to choose where it syncs.",
+            self.sync.status.server_url
+        ));
+        Ok(())
+    }
+
+    pub(crate) fn disconnect_sync(&mut self) {
+        match sync_disconnect() {
+            Ok(status) => {
+                self.sync.status = status;
+                self.sync.pending_at = None;
+                self.sync.last_error.clear();
+                start_sync_watch(self.sync.remote_tx.clone());
+                self.notice("This PC is no longer synced. Your aliases and automations stay here.");
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    fn require_sync(&mut self) -> bool {
+        if self.sync.status.connected {
+            return true;
+        }
+        self.error("Sync is not set up. Connect to your sync server in Settings (3).");
+        false
+    }
+
+    pub(crate) fn cycle_alias_scope(&mut self) {
+        if !self.require_sync() {
+            return;
+        }
+        let Some(alias) = self.selected_alias() else {
+            return;
+        };
+        let (global, everywhere) = next_scope(alias.global, alias.everywhere);
+        let mut aliases = self.alias_state.aliases.clone();
+        if let Some(entry) = aliases.iter_mut().find(|entry| entry.id == alias.id) {
+            entry.global = global;
+            entry.everywhere = everywhere;
+            entry.updated_at = now_iso();
+        }
+        match self.persist_aliases(aliases) {
+            Ok(()) => {
+                self.select_alias_by_id(&alias.id);
+                self.notice(format!("\"{}\": {}.", alias.name, sync_scope_label(global, everywhere)));
+                self.request_sync(SYNC_DEBOUNCE);
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    pub(crate) fn cycle_automation_scope(&mut self) {
+        if !self.require_sync() {
+            return;
+        }
+        let Some(automation) = self.selected_automation() else {
+            return;
+        };
+        let (global, everywhere) = next_scope(automation.global, automation.everywhere);
+        let mut next = self.automations.clone();
+        if let Some(entry) = next.iter_mut().find(|entry| entry.id == automation.id) {
+            entry.global = global;
+            entry.everywhere = everywhere;
+            entry.updated_at = now_iso();
+        }
+        match self.persist_automations(next) {
+            Ok(()) => {
+                self.select_automation_by_id(&automation.id);
+                self.notice(format!("\"{}\": {}.", automation.name, sync_scope_label(global, everywhere)));
+                self.request_sync(SYNC_DEBOUNCE);
+            }
+            Err(error) => self.error(error),
         }
     }
 }

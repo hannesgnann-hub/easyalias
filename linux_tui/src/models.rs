@@ -17,6 +17,13 @@ pub(crate) struct AliasEntry {
     pub(crate) favorite: bool,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared through the sync server (see sync.rs). Kept even when this TUI
+    // has no sync set up, so it never drops what the desktop app stored.
+    #[serde(default)]
+    pub(crate) global: bool,
+    // Shared with every operating system ("All devices"), not only Linux.
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +137,13 @@ pub(crate) struct Automation {
     pub(crate) hotkey: Option<String>,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared through the sync server (see sync.rs). Kept even when this TUI
+    // has no sync set up, so it never drops what the desktop app stored.
+    #[serde(default)]
+    pub(crate) global: bool,
+    // Shared with every operating system ("All devices"), not only Linux.
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -337,4 +351,60 @@ pub(crate) const TRASH_RETENTION_SECONDS: u64 = 30 * 24 * 60 * 60;
 pub(crate) struct ShellSetup {
     pub(crate) name: String,
     pub(crate) config_file: PathBuf,
+}
+
+// ----- sync ---------------------------------------------------------------------
+
+// ~/.easyalias/sync.json, shared with the desktop app: the connection to the
+// sync server. The password is never stored, only the device token.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncConnection {
+    #[serde(default)]
+    pub(crate) server_url: String,
+    #[serde(default)]
+    pub(crate) username: String,
+    #[serde(default)]
+    pub(crate) token: String,
+    #[serde(default)]
+    pub(crate) last_revision: u64,
+    #[serde(default)]
+    pub(crate) last_sync_at: Option<String>,
+    // "alias:<id>" / "automation:<id>" -> updatedAt of the last synced copy.
+    #[serde(default)]
+    pub(crate) known: std::collections::BTreeMap<String, String>,
+    // Keys of the known entries that live in the shared space.
+    #[serde(default)]
+    pub(crate) shared: std::collections::BTreeSet<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SyncStatus {
+    pub(crate) connected: bool,
+    pub(crate) server_url: String,
+    pub(crate) username: String,
+    pub(crate) last_sync_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncChange {
+    pub(crate) kind: String,
+    pub(crate) id: String,
+    pub(crate) updated_at: String,
+    pub(crate) deleted: bool,
+    #[serde(default)]
+    pub(crate) data: Option<serde_json::Value>,
+    // "platform" (Linux only) or "shared" (all devices).
+    #[serde(default)]
+    pub(crate) scope: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncResponse {
+    pub(crate) revision: u64,
+    pub(crate) changes: Vec<SyncChange>,
+    #[serde(default)]
+    pub(crate) full_resync: bool,
 }

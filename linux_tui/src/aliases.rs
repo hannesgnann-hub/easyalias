@@ -273,7 +273,10 @@ pub(crate) fn restore_trash_alias(id: String) -> Result<TrashMutationResult, Str
         .iter()
         .position(|entry| entry.alias.id == id)
         .ok_or_else(|| "Deleted alias no longer exists.".to_string())?;
-    let alias = trash[index].alias.clone();
+    let mut alias = trash[index].alias.clone();
+    // A restore is a new change: with the old timestamp, the deletion the sync
+    // server remembers would win and the next sync would delete it again.
+    alias.updated_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let mut aliases = load_config_aliases()?;
 
     if aliases.iter().any(|existing| existing.name == alias.name) {

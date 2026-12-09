@@ -57,6 +57,8 @@ pub(crate) fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
         favorite: false,
         created_at: "2026-08-13T18:00:00.000Z".to_string(),
         updated_at: "2026-08-13T18:00:00.000Z".to_string(),
+        global: false,
+        everywhere: false,
     }
 }
 
@@ -258,6 +260,8 @@ pub(crate) fn test_automation(id: &str, name: &str, command: &str) -> Automation
         hotkey: None,
         created_at: "2026-08-25T12:00:00.000Z".to_string(),
         updated_at: "2026-08-25T12:00:00.000Z".to_string(),
+        global: false,
+        everywhere: false,
     }
 }
 
@@ -288,6 +292,8 @@ fn accepts_a_valid_sequential_automation() {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+        global: false,
+        everywhere: false,
     };
 
     assert!(validate_automations(&[automation]).is_ok());
@@ -311,6 +317,8 @@ fn rejects_invalid_automation_steps() {
         hotkey: None,
         created_at: "2026-08-24T18:00:00.000Z".to_string(),
         updated_at: "2026-08-24T18:00:00.000Z".to_string(),
+        global: false,
+        everywhere: false,
     };
 
     let validation_error = validate_automations(&[automation]).unwrap_err();
@@ -638,4 +646,18 @@ fn automation_working_directory_falls_back_to_a_file_s_parent() {
     assert!(missing.is_err());
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+// Saving in the TUI must keep the desktop app's sync choice; dropping it made
+// the desktop app's next sync delete the entries on the other devices.
+#[test]
+fn keeps_the_sync_choice_of_the_desktop_app() {
+    let json = r#"{"id":"a1","name":"gs","path":"","action":"custom","customCommand":"git status","commandPreview":"git status","favorite":false,"createdAt":"2026-12-09T10:00:00.000Z","updatedAt":"2026-12-09T10:00:00.000Z","global":true,"everywhere":true}"#;
+    let alias: AliasEntry = serde_json::from_str(json).unwrap();
+    let saved = serde_json::to_value(&alias).unwrap();
+    assert_eq!((saved["global"].as_bool(), saved["everywhere"].as_bool()), (Some(true), Some(true)));
+    let mut automation = test_automation("w1", "Build", "make");
+    automation.global = true;
+    let saved = serde_json::to_value(&automation).unwrap();
+    assert_eq!(saved["global"].as_bool(), Some(true));
 }

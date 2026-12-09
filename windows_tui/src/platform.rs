@@ -24,6 +24,8 @@ pub(crate) fn preview_command(action: &str, path: &str, custom_command: &str) ->
         favorite: false,
         created_at: String::new(),
         updated_at: String::new(),
+        global: false,
+        everywhere: false,
     })
 }
 

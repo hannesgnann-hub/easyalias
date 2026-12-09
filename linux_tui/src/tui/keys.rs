@@ -6,7 +6,9 @@ use crate::suggestions::SUGGESTIONS;
 use crate::*;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-pub(crate) const SETTINGS_ROWS: usize = 7;
+pub(crate) const SETTINGS_ROWS: usize = 8;
+// Rows before the links: theme, suggestions, region, sync.
+pub(crate) const SETTINGS_LINK_START: usize = 4;
 pub(crate) const LINKS: [(&str, &str); 4] = [
     (
         "GitHub repository",
@@ -258,6 +260,7 @@ impl App {
             KeyCode::Char('b') => self.open_backup(BackupKind::Aliases, BackupMode::Export),
             KeyCode::Char('B') => self.open_backup(BackupKind::Aliases, BackupMode::Import),
             KeyCode::Char('t') => self.open_alias_trash(),
+            KeyCode::Char('y') => self.cycle_alias_scope(),
             KeyCode::Esc => {
                 self.alias_search.clear();
                 self.alias_filter = 0;
@@ -320,6 +323,7 @@ impl App {
             KeyCode::Char('b') => self.open_backup(BackupKind::Automations, BackupMode::Export),
             KeyCode::Char('B') => self.open_backup(BackupKind::Automations, BackupMode::Import),
             KeyCode::Char('t') => self.open_automation_trash(),
+            KeyCode::Char('y') => self.cycle_automation_scope(),
             KeyCode::Esc => {
                 self.automation_search.clear();
                 self.automation_filter = "all".to_string();
@@ -343,6 +347,14 @@ impl App {
                 | KeyCode::Char('h')
                 | KeyCode::Char('l')
         );
+        if self.settings_selected == 3 && key.code == KeyCode::Char('x') && self.sync.status.connected {
+            self.modal = Some(Modal::Confirm {
+                text: "Disconnect this PC from the sync server? Your aliases and automations stay here.".to_string(),
+                action: ConfirmAction::DisconnectSync,
+                back: None,
+            });
+            return;
+        }
         if !change {
             return;
         }
@@ -351,9 +363,18 @@ impl App {
             0 => self.cycle_theme(forward),
             1 => self.toggle_suggestions_setting(),
             2 => self.set_sun_region(forward),
+            3 => {
+                if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')) {
+                    if self.sync.status.connected {
+                        self.sync_now_manual();
+                    } else {
+                        self.open_sync_connect();
+                    }
+                }
+            }
             row => {
                 if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')) {
-                    let (_, url) = LINKS[row - 3];
+                    let (_, url) = LINKS[row - SETTINGS_LINK_START];
                     self.open_url(url);
                 }
             }
@@ -534,6 +555,10 @@ impl App {
                             self.remove_schedule(&id);
                             return None;
                         }
+                        ConfirmAction::DisconnectSync => {
+                            self.disconnect_sync();
+                            return None;
+                        }
                         ConfirmAction::Quit => {
                             if let Some(run) = &mut self.run {
                                 run.stop();
@@ -555,6 +580,7 @@ impl App {
                 KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => back.map(|modal| *modal),
                 _ => Some(Modal::Confirm { text, action, back }),
             },
+            Modal::SyncConnect(form) => self.sync_connect_key(form, key),
             Modal::Help { topic, step } => {
                 let topics = crate::help::TOPICS;
                 let steps = topics[topic].steps.len();
@@ -613,6 +639,45 @@ impl App {
                 }
             }
         }
+    }
+
+    fn sync_connect_key(&mut self, mut form: SyncConnectForm, key: KeyEvent) -> Option<Modal> {
+        if key.code == KeyCode::Esc {
+            return None;
+        }
+        let submit = ctrl(&key, 's')
+            || (key.code == KeyCode::Enter && form.focus == SYNC_CONNECT_FIELDS - 1);
+        if submit {
+            return match self.connect_sync(&form) {
+                Ok(()) => None,
+                Err(error) => {
+                    form.error = error;
+                    form.password.clear();
+                    form.focus = SYNC_CONNECT_FIELDS - 1;
+                    Some(Modal::SyncConnect(form))
+                }
+            };
+        }
+        match key.code {
+            KeyCode::Enter | KeyCode::Down | KeyCode::Tab => {
+                form.focus = (form.focus + 1) % SYNC_CONNECT_FIELDS
+            }
+            KeyCode::Up | KeyCode::BackTab => {
+                form.focus = (form.focus + SYNC_CONNECT_FIELDS - 1) % SYNC_CONNECT_FIELDS
+            }
+            _ => {
+                let input = match form.focus {
+                    0 => &mut form.url,
+                    1 => &mut form.port,
+                    2 => &mut form.username,
+                    _ => &mut form.password,
+                };
+                if input.handle_key(key) {
+                    form.error.clear();
+                }
+            }
+        }
+        Some(Modal::SyncConnect(form))
     }
 
     fn alias_form_key(&mut self, mut form: AliasForm, key: KeyEvent) -> Option<Modal> {

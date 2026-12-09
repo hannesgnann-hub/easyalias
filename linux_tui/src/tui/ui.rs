@@ -3,7 +3,7 @@
 use super::app::*;
 use crate::help::TOPICS;
 use super::input::TextInput;
-use super::keys::LINKS;
+use super::keys::{LINKS, SETTINGS_LINK_START};
 use super::runner::StepStatus;
 use super::theme::Theme;
 use crate::suggestions::SUGGESTIONS;
@@ -148,6 +148,7 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             ("s", "suggest"),
             ("i", "import"),
             ("b/B", "backup"),
+            ("y", "sync"),
             ("t", "trash bin"),
             ("q", "quit"),
         ],
@@ -162,12 +163,24 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
             ("/", "search"),
             ("f", "filter"),
             ("b/B", "backup"),
+            ("y", "sync"),
             ("t", "trash bin"),
             ("o", "last run"),
         ],
+        Tab::Settings if app.settings_selected == 3 && app.sync.status.connected => {
+            &[("↑↓", "select"), ("⏎", "sync now"), ("x", "disconnect"), ("q", "quit")]
+        }
         Tab::Settings => &[("↑↓", "select"), ("←→/⏎", "change"), ("q", "quit")],
     };
     frame.render_widget(hint(theme, pairs), area);
+}
+
+// "⇄" after a name: synced to all Linux PCs; "⇄ all": to every device.
+fn sync_badge(app: &App, theme: &Theme, global: bool, everywhere: bool) -> Span<'static> {
+    if !app.sync.status.connected || !global {
+        return Span::raw("");
+    }
+    Span::styled(if everywhere { " ⇄ all" } else { " ⇄" }, theme.accent())
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -333,7 +346,10 @@ fn draw_aliases(frame: &mut Frame, app: &mut App, area: Rect) {
                 let alias = &app.alias_state.aliases[index];
                 Row::new(vec![
                     Cell::from(if alias.favorite { "★" } else { " " }).style(theme.star()),
-                    Cell::from(alias.name.clone()).style(theme.bold()),
+                    Cell::from(Line::from(vec![
+                        Span::styled(alias.name.clone(), theme.bold()),
+                        sync_badge(app, &theme, alias.global, alias.everywhere),
+                    ])),
                     Cell::from(action_label(&alias.action)).style(theme.dim()),
                     Cell::from(alias.command_preview.clone()),
                 ])
@@ -556,7 +572,10 @@ fn draw_automations(frame: &mut Frame, app: &mut App, area: Rect) {
                         .any(|s| s.kind == "command" && s.behavior == "background");
                     Row::new(vec![
                         Cell::from(if automation.favorite { "★" } else { " " }).style(theme.star()),
-                        Cell::from(automation.name.clone()).style(theme.bold()),
+                        Cell::from(Line::from(vec![
+                            Span::styled(automation.name.clone(), theme.bold()),
+                            sync_badge(app, &theme, automation.global, automation.everywhere),
+                        ])),
                         Cell::from(automation.group.clone()).style(theme.dim()),
                         Cell::from(format!(
                             "{} step{}{}",
@@ -647,6 +666,29 @@ fn draw_automations(frame: &mut Frame, app: &mut App, area: Rect) {
 
 // ----- settings ----------------------------------------------------------
 
+fn sync_value(app: &App) -> String {
+    let sync = &app.sync;
+    if !sync.status.connected {
+        return "Not connected".to_string();
+    }
+    let server = sync.status.server_url.split("://").nth(1).unwrap_or(&sync.status.server_url);
+    let state = if sync.busy {
+        "syncing…".to_string()
+    } else if !sync.last_error.is_empty() {
+        "last sync failed".to_string()
+    } else if let Some(at) = sync.last_synced {
+        let seconds = at.elapsed().as_secs();
+        if seconds < 60 {
+            "synced just now".to_string()
+        } else {
+            format!("synced {} min ago", seconds / 60)
+        }
+    } else {
+        "connected".to_string()
+    };
+    format!("{} @ {} · {}", sync.status.username, server, state)
+}
+
 fn draw_settings(frame: &mut Frame, app: &mut App, area: Rect) {
     let theme = app.theme;
     let [top, bottom] = Layout::vertical([Constraint::Min(14), Constraint::Length(8)]).areas(area);
@@ -682,6 +724,15 @@ fn draw_settings(frame: &mut Frame, app: &mut App, area: Rect) {
             region_label.to_string(),
             "Used by every sunrise and sunset schedule.",
         ),
+        (
+            "Sync".to_string(),
+            sync_value(app),
+            if app.sync.status.connected {
+                "Enter syncs now, x disconnects. Choose where each alias or automation syncs with y."
+            } else {
+                "Keep chosen aliases and automations the same on all your computers. Enter to connect."
+            },
+        ),
     ];
     for (label, url) in LINKS {
         rows.push((
@@ -694,8 +745,8 @@ fn draw_settings(frame: &mut Frame, app: &mut App, area: Rect) {
     let mut lines = Vec::new();
     for (index, (label, value, _)) in rows.iter().enumerate() {
         let selected = index == app.settings_selected;
-        let is_link = index >= 3;
-        if index == 3 {
+        let is_link = index >= SETTINGS_LINK_START;
+        if index == SETTINGS_LINK_START {
             lines.push(Line::from(""));
         }
         let value_span = if is_link {
@@ -727,6 +778,9 @@ fn draw_settings(frame: &mut Frame, app: &mut App, area: Rect) {
         format!("  {}", rows[app.settings_selected].2),
         theme.dim(),
     ));
+    if app.settings_selected == 3 && !app.sync.last_error.is_empty() {
+        lines.push(Line::styled(format!("  Sync: {}", app.sync.last_error), theme.err()));
+    }
     frame.render_widget(
         Paragraph::new(lines).block(panel(&theme, "Settings").padding(Padding::uniform(1))),
         top,
@@ -1104,6 +1158,7 @@ fn draw_modal(frame: &mut Frame, app: &mut App, area: Rect) {
             );
         }
         Modal::Help { topic, step } => draw_help(frame, &theme, area, *topic, *step),
+        Modal::SyncConnect(form) => draw_sync_connect(frame, &theme, area, form),
     }
     app.modal = Some(modal);
 }
@@ -2031,4 +2086,39 @@ fn draw_help(frame: &mut Frame, theme: &Theme, area: Rect, topic: usize, step: u
     }
     pairs.push(("Esc", "close"));
     frame.render_widget(hint(theme, &pairs), footer);
+}
+
+fn draw_sync_connect(frame: &mut Frame, theme: &Theme, area: Rect, form: &SyncConnectForm) {
+    let inner = open_modal(frame, theme, area, 72, 16, "Connect to your sync server".to_string());
+    frame.render_widget(
+        Line::styled(
+            "  The EasyAlias Sync Server from sync_server/ in the repository.",
+            theme.dim(),
+        ),
+        line_at(inner, 0),
+    );
+    field_row(frame, theme, line_at(inner, 2), "Server", &form.url, form.focus == 0, "raspberrypi.local or 192.168.1.20");
+    field_row(frame, theme, line_at(inner, 4), "Port", &form.port, form.focus == 1, "8787");
+    field_row(frame, theme, line_at(inner, 6), "Username", &form.username, form.focus == 2, "from the server's .env");
+    // The password is never shown, only how many characters were typed.
+    let masked = TextInput {
+        value: "•".repeat(form.password.value.chars().count()),
+        cursor: form.password.cursor,
+    };
+    field_row(frame, theme, line_at(inner, 8), "Password", &masked, form.focus == 3, "only used to sign in, not stored");
+    error_and_completions(
+        frame,
+        theme,
+        Rect {
+            y: inner.y + 10,
+            height: 2,
+            ..inner
+        },
+        &form.error,
+        &[],
+    );
+    frame.render_widget(
+        hint(theme, &[("↑↓", "field"), ("⏎", "next/connect"), ("Esc", "cancel")]),
+        line_at(inner, inner.height.saturating_sub(1)),
+    );
 }

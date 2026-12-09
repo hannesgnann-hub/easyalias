@@ -618,6 +618,8 @@ impl App {
                     favorite: false,
                     created_at: timestamp.clone(),
                     updated_at: timestamp,
+                    global: false,
+                    everywhere: false,
                 });
                 id
             }
@@ -695,6 +697,8 @@ impl App {
             favorite: false,
             created_at: timestamp.clone(),
             updated_at: timestamp,
+            global: false,
+            everywhere: false,
         });
         match self.persist_aliases(aliases) {
             Ok(()) => {
@@ -1209,6 +1213,8 @@ impl App {
                     hotkey: None,
                     created_at: timestamp.clone(),
                     updated_at: timestamp,
+                    global: false,
+                    everywhere: false,
                 },
                 true,
             ),

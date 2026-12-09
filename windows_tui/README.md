@@ -41,7 +41,7 @@ Everything from the desktop app that makes sense in a terminal:
 - **Settings:** theme (terminal colors, light, dark), alias suggestions on or off, and the sunrise/sunset region.
 - **Help:** press `?` for the built-in tutorial and a full key reference.
 
-Not included, because they only make sense for a windowed app: global hotkeys, the tray icon, and autostart. An automation's hotkey set in the desktop app is kept when you edit it in the TUI.
+Not included, because they only make sense for a windowed app: global hotkeys, the tray icon, and autostart. An automation's hotkey set in the desktop app is kept when you edit it in the TUI. Sync with the EasyAlias Sync Server is not in this TUI yet (it is in the Linux TUI and every desktop app); the sync choice the desktop app stores for each alias and automation is kept when you edit it here.
 
 ## Keys
 

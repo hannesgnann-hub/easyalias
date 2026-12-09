@@ -80,6 +80,25 @@ pub(crate) const TOPICS: &[HelpTopic] = &[
         )],
     },
     HelpTopic {
+        id: "sync",
+        label: "Sync",
+        blurb: "Keep chosen aliases and automations the same on all your computers.",
+        steps: &[
+            (
+                "Connect",
+                "Sync needs the EasyAlias Sync Server from `sync_server/` in the repository, running in Docker on a computer that is always on, for example a Raspberry Pi.\n\nIn Settings (3), select Sync and press Enter. Enter the server address, port, username and password. The password is only used to sign in; EasyAlias keeps a device token in `~/.easyalias/sync.json`.\n\nFrom a script or over SSH: `easyalias-tui sync connect raspberrypi.local`.",
+            ),
+            (
+                "Choose what syncs",
+                "Select an alias or automation and press `y` to switch between:\n\n- This PC only - never leaves this computer.\n- All my Linux PCs - only other Linux computers. ⇄ after the name.\n- All devices - also your Macs and Windows PCs. ⇄ all after the name. Right for git, docker or npm.\n\nNew entries go to all Linux PCs once sync is set up. Entries a Mac or Windows PC sets to All devices arrive here with a command built for Linux.",
+            ),
+            (
+                "When it syncs",
+                "Right after every change, when EasyAlias starts, and as soon as another device changed something. Every five minutes as a fallback.\n\nWithout the TUI open: `easyalias-tui sync`, for example from a systemd timer or cron.\n\nDeletions from other devices land in the Trash. Schedules stay on each computer. Settings (3) → Sync: Enter syncs now, `x` disconnects.",
+            ),
+        ],
+    },
+    HelpTopic {
         id: "support",
         label: "Support",
         blurb: "EasyAlias is free and open source. Here's how you can help.",

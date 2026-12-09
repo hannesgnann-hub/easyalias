@@ -17,6 +17,12 @@ pub(crate) struct AliasEntry {
     pub(crate) favorite: bool,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared through the sync server by the desktop app. Kept so this TUI
+    // never drops the desktop app's sync choice when it saves.
+    #[serde(default)]
+    pub(crate) global: bool,
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 // A conservative, single-line alias found in a shell startup file. The source
@@ -154,6 +160,12 @@ pub(crate) struct Automation {
     pub(crate) hotkey: Option<String>,
     pub(crate) created_at: String,
     pub(crate) updated_at: String,
+    // Shared through the sync server by the desktop app. Kept so this TUI
+    // never drops the desktop app's sync choice when it saves.
+    #[serde(default)]
+    pub(crate) global: bool,
+    #[serde(default)]
+    pub(crate) everywhere: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
