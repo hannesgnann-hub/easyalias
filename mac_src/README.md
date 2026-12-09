@@ -185,6 +185,8 @@ The star button toggles an alias as a favorite. Favorites are sorted before regu
 
 The export button opens a review dialog where all aliases are selected by default. Choose any subset and save it as a versioned `EasyAlias-backup-YYYY-MM-DD.json` file. The neighboring import button accepts an EasyAlias backup through the native picker or drag and drop, validates it, and lets you select which entries to restore. A selected alias with an existing name replaces that managed entry; unselected aliases do not change.
 
+**Profile:** Settings → Profile → **Export profile…** saves everything in one `EasyAlias-profile-YYYY-MM-DD.json` file (format `easyalias-profile`, version 1): all aliases, automations with their hotkeys, schedules, settings and the sunrise/sunset region. Run history, the Trash and the sync login are left out. **Import profile…** first shows what the file contains and warns when it comes from another operating system. Importing merges: entries with the same id or name are replaced, everything else stays, ids are kept so a connected sync server recognizes the entries, and hotkeys already used on this computer are dropped. Applying the profile's settings is optional; Start at login and Sync always stay as they are on this computer.
+
 ![Choosing aliases for a portable JSON backup](../docs/assets/readme/export.png)
 
 ![Selecting or dropping an EasyAlias backup for restore](../docs/assets/readme/import.png)

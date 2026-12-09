@@ -1127,3 +1127,142 @@ fn moving_an_entry_to_all_devices_is_not_a_deletion() {
     assert!(local.aliases.is_empty());
     assert_eq!(local.trash.len(), 1);
 }
+
+#[test]
+fn profile_moves_everything_to_another_computer() {
+    let _home_lock = HOME_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let temporary = TemporaryHome::create();
+    let root = temporary.path.clone();
+    let use_computer = |name: &str| {
+        let home = root.join(name);
+        fs::create_dir_all(&home).unwrap();
+        env::set_var("HOME", &home);
+        env::set_var("USERPROFILE", &home);
+        ensure_app_files().unwrap();
+    };
+    let timed = |id: &str, automation_id: &str| TimedAutomation {
+        id: id.to_string(),
+        automation_id: automation_id.to_string(),
+        trigger_kind: "clock".to_string(),
+        time: "09:00".to_string(),
+        days: vec!["mon".to_string()],
+        enabled: true,
+        created_at: "2026-12-01T09:00:00.000Z".to_string(),
+        updated_at: "2026-12-01T09:00:00.000Z".to_string(),
+        last_run_at: Some(1),
+        last_run_status: Some("ok".to_string()),
+        last_run_output: Some("secret output".to_string()),
+        last_triggered_date: None,
+    };
+
+    // Old computer: two aliases, an automation with a hotkey, a schedule and
+    // custom settings.
+    use_computer("old");
+    let mut synced = test_alias("a1", "gs", "git status");
+    synced.global = true;
+    write_alias_files(&[synced, test_alias("a2", "dcu", "docker compose up -d")]).unwrap();
+    let mut build = test_automation("w1", "Build", "npm run build");
+    build.hotkey = Some("CmdOrCtrl+Shift+B".to_string());
+    write_automation_entries(&[build]).unwrap();
+    write_timed_automation_entries(&[timed("t1", "w1")]).unwrap();
+    let mut settings = load_app_settings().unwrap();
+    settings.theme = "dark".to_string();
+    settings.large_ui = true;
+    settings.autostart = true;
+    write_app_settings(&settings).unwrap();
+    let file = root.join("EasyAlias-profile.json");
+    let exported = export_profile(file.display().to_string(), "2026-12-09T10:00:00.000Z".to_string()).unwrap();
+    assert_eq!((exported.summary.alias_count, exported.summary.automation_count, exported.summary.schedule_count), (2, 1, 1));
+    let raw = fs::read_to_string(&file).unwrap();
+    assert!(!raw.contains("secret output"), "run history stays on the old computer");
+    assert!(!raw.contains("token"), "the sync connection is not part of a profile");
+
+    // New computer: already has its own "gs", an automation using the same
+    // hotkey and a schedule for an automation the profile replaces.
+    use_computer("new");
+    write_alias_files(&[test_alias("n1", "gs", "git status --short"), test_alias("n2", "ll", "ls -la")]).unwrap();
+    let mut mine = test_automation("m1", "Deploy", "./deploy.sh");
+    mine.hotkey = Some("CmdOrCtrl+Shift+B".to_string());
+    write_automation_entries(&[mine, test_automation("m2", "Build", "make")]).unwrap();
+    write_timed_automation_entries(&[timed("t9", "m2")]).unwrap();
+
+    let summary = inspect_profile(file.display().to_string()).unwrap();
+    assert!(summary.same_platform && summary.has_settings);
+    let plan = import_profile_inner(&file, "2026-12-09T11:00:00.000Z", true).unwrap();
+    assert_eq!(plan.result.aliases, 2);
+    assert_eq!(plan.result.replaced, 2, "same-named gs and Build were replaced");
+    assert_eq!(plan.result.hotkeys_cleared, vec!["Build".to_string()]);
+    assert_eq!(plan.removed_schedule_ids, vec!["t9".to_string()], "schedule of the replaced Build is removed");
+
+    let aliases = load_config_aliases().unwrap();
+    let names: Vec<&str> = aliases.iter().map(|alias| alias.name.as_str()).collect();
+    assert_eq!(names, vec!["dcu", "gs", "ll"]);
+    let gs = aliases.iter().find(|alias| alias.name == "gs").unwrap();
+    assert_eq!((gs.id.as_str(), gs.global), ("a1", true), "ids and sync choice are kept");
+    let automations = load_automation_entries().unwrap();
+    assert_eq!(automations.len(), 2);
+    assert!(automations.iter().any(|automation| automation.name == "Deploy" && automation.hotkey.is_some()));
+    let schedules = load_timed_automation_entries().unwrap();
+    assert_eq!(schedules.len(), 1);
+    assert_eq!(schedules[0].automation_id, "w1");
+    let applied = load_app_settings().unwrap();
+    assert_eq!(applied.theme, "dark");
+    assert!(applied.large_ui);
+    assert!(!applied.autostart, "start at login stays a decision of this computer");
+
+    // Other JSON files are refused with a helpful message.
+    let other = root.join("other.json");
+    fs::write(&other, r#"{"format":"easyalias-backup","version":1,"exportedAt":"x","aliases":[]}"#).unwrap();
+    assert!(inspect_profile(other.display().to_string()).is_err());
+}
+
+// Restoring a synced alias from the Trash must win against the deletion the
+// server remembers; otherwise the next sync deletes it again right away.
+#[test]
+fn restored_synced_alias_survives_the_next_sync() {
+    let server_script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sync_server/server.js");
+    if !server_script.exists() || Command::new("node").arg("--version").output().is_err() {
+        eprintln!("skipped: needs node and sync_server/server.js");
+        return;
+    }
+    let _home_lock = HOME_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let temporary = TemporaryHome::create();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut server = Command::new("node")
+        .arg(&server_script)
+        .env("EASYALIAS_USERNAME", "hannes")
+        .env("EASYALIAS_PASSWORD", "secret-password")
+        .env("PORT", port.to_string())
+        .env("DATA_DIR", temporary.path.join("server-data"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..50 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let home = temporary.path.join("device");
+    fs::create_dir_all(&home).unwrap();
+    env::set_var("HOME", &home);
+    env::set_var("USERPROFILE", &home);
+    ensure_app_files().unwrap();
+
+    let mut alias = test_alias("a1", "gl", "git log --oneline");
+    alias.global = true;
+    write_alias_files(&[alias]).unwrap();
+    sync_connect(format!("http://127.0.0.1:{}", port), None, "hannes".into(), "secret-password".into()).unwrap();
+    sync_now_inner().unwrap();
+
+    move_alias_to_trash("a1".into()).unwrap();
+    sync_now_inner().unwrap();
+    restore_trash_alias("a1".into()).unwrap();
+    let after = sync_now_inner().unwrap();
+    assert!(after.state.aliases.iter().any(|alias| alias.name == "gl"), "restored alias is still there after syncing");
+    assert!(after.trash.is_empty());
+
+    let _ = server.kill();
+    let _ = server.wait();
+}

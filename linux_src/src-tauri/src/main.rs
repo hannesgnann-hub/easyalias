@@ -32,6 +32,7 @@ mod systemd;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod profile;
 mod sync;
 mod terminals;
 
@@ -48,6 +49,7 @@ use systemd::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use profile::*;
 use sync::*;
 use terminals::*;
 
@@ -179,6 +181,9 @@ fn main() {
             run_session_command,
             stop_automation_session,
             list_terminal_apps,
+            export_profile,
+            inspect_profile,
+            import_profile,
             sync_status,
             sync_connect,
             sync_disconnect,

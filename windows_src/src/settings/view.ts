@@ -10,6 +10,7 @@ import { invokeCommand, isTauriRuntime, openExternalLink } from "../platform";
 import { applyAccessibilityPreferences, applyTheme, persistStoredSettings } from "../preferences";
 import { render } from "../render";
 import { state } from "../state";
+import { bindProfileCard, renderProfileCard } from "../profile";
 import { bindSyncCard, loadSyncStatus, renderSyncCard, updateSyncSchedule } from "../sync";
 import type { AccessibilitySetting, AppSettings, HotkeyBehavior, ThemePreference } from "../types";
 
@@ -236,6 +237,8 @@ export function renderSettingsView() {
         </div>
       </div>
 
+      ${renderProfileCard()}
+
       ${renderSyncCard()}
 
       ${renderAccessibilityCard()}
@@ -253,6 +256,7 @@ export function renderSettingsView() {
     link.addEventListener("click", openExternalLink);
   });
 
+  bindProfileCard(appElement);
   bindSyncCard(appElement);
 
   appElement.querySelector<HTMLElement>(".settings-shell")?.addEventListener("click", (event) => {

@@ -25,7 +25,8 @@ const DATA_CHANGING_COMMANDS = new Set([
   "save_automations",
   "move_automation_to_trash",
   "restore_trash_automation",
-  "import_automation_backup"
+  "import_automation_backup",
+  "import_profile"
 ]);
 
 export async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {

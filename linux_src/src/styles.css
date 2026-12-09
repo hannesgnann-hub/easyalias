@@ -3046,3 +3046,61 @@ h1[tabindex="-1"]:focus,
     grid-template-columns: 1fr;
   }
 }
+
+/* ----- profile (Settings) ----- */
+.profile-review {
+  margin-top: 12px;
+}
+
+.profile-review-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.profile-review-title strong {
+  color: var(--text-strong);
+}
+
+.profile-warning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid #b7791f;
+  border-radius: 4px;
+  background: rgba(183, 121, 31, 0.12);
+  color: var(--text-strong);
+  font-size: 0.86rem;
+}
+
+.profile-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 12px;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.profile-success {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent, #0f766e);
+  border-radius: 4px;
+  background: var(--accent-surface, rgba(15, 118, 110, 0.1));
+  color: var(--text-strong);
+  font-size: 0.86rem;
+}
+
+.profile-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
