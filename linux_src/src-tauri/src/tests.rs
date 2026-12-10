@@ -187,6 +187,40 @@ fn first_start_import_uses_detected_shell_and_creates_backup() {
 }
 
 #[test]
+fn imports_aliases_from_a_safely_sourced_dotfile() {
+    let _home_lock = HOME_LOCK.lock().unwrap();
+    let temporary_home = TemporaryHome::create();
+    let bashrc = temporary_home.path.join(".bashrc");
+    let aliases = temporary_home.path.join(".config/bash/aliases");
+    fs::create_dir_all(aliases.parent().unwrap()).unwrap();
+    fs::write(&bashrc, ". \"$HOME/.config/bash/aliases\"\n").unwrap();
+    fs::write(&aliases, "alias project='cd ~/Projects/app'\n").unwrap();
+
+    let initial = load_aliases().unwrap();
+    assert_eq!(initial.import_candidates.len(), 1);
+    assert_eq!(initial.import_candidates[0].name, "project");
+    assert_eq!(initial.import_candidates[0].source_file, "~/.config/bash/aliases");
+
+    let result = import_shell_aliases(
+        vec![initial.import_candidates[0].id.clone()],
+        "2026-12-10T12:00:00.000Z".to_string(),
+    )
+    .unwrap();
+
+    assert_eq!(result.imported_count, 1);
+    assert!(fs::read_to_string(&bashrc).unwrap().contains(". \"$HOME/.config/bash/aliases\""));
+    assert!(fs::read_to_string(&aliases)
+        .unwrap()
+        .contains(": # EasyAlias imported alias project"));
+    assert!(aliases
+        .parent()
+        .unwrap()
+        .read_dir()
+        .unwrap()
+        .any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("aliases.easyalias-backup-")));
+}
+
+#[test]
 fn backup_export_contains_only_selected_aliases() {
     let _home_lock = HOME_LOCK.lock().unwrap();
     let temporary_home = TemporaryHome::create();

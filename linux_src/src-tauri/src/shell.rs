@@ -89,6 +89,7 @@ pub(crate) fn parse_shell_alias_line(line: &str, line_number: usize) -> Option<S
         name: name.to_string(),
         command,
         line_number,
+        source_file: String::new(),
     })
 }
 
@@ -110,8 +111,119 @@ pub(crate) fn find_shell_aliases(content: &str) -> Vec<ShellAliasCandidate> {
         .collect()
 }
 
+const MAX_SOURCED_CONFIG_DEPTH: usize = 12;
+
+// Parse only a simple `source file` / `. file` line. This deliberately never
+// invokes a shell: dynamic expressions, globs and substitutions are ignored.
+fn sourced_file_path(line: &str, including_file: &Path, home: &Path) -> Option<PathBuf> {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with('#') {
+        return None;
+    }
+
+    let argument = if let Some(rest) = trimmed.strip_prefix("source") {
+        rest.chars().next().is_some_and(char::is_whitespace).then_some(rest)
+    } else if let Some(rest) = trimmed.strip_prefix('.') {
+        rest.chars().next().is_some_and(char::is_whitespace).then_some(rest)
+    } else {
+        None
+    }?;
+    let value = decode_alias_value(argument.trim_start())?;
+    let path = if value == "~" || value == "$HOME" || value == "${HOME}" {
+        home.to_path_buf()
+    } else if let Some(rest) = value
+        .strip_prefix("~/")
+        .or_else(|| value.strip_prefix("$HOME/"))
+        .or_else(|| value.strip_prefix("${HOME}/"))
+    {
+        home.join(rest)
+    } else {
+        if value.contains(['$', '`', '*', '?', '[', ']', '{', '}']) {
+            return None;
+        }
+        let candidate = PathBuf::from(&value);
+        if candidate.is_absolute() {
+            candidate
+        } else {
+            including_file.parent()?.join(candidate)
+        }
+    };
+
+    let canonical = fs::canonicalize(path).ok()?;
+    canonical.starts_with(home).then_some(canonical)
+}
+
+fn collect_sourced_config_files(
+    path: &Path,
+    home: &Path,
+    aliases: &Path,
+    visited: &mut HashSet<PathBuf>,
+    files: &mut Vec<PathBuf>,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > MAX_SOURCED_CONFIG_DEPTH {
+        return Ok(());
+    }
+
+    let canonical = match fs::canonicalize(path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("{} could not be read: {}", path.display(), error)),
+    };
+    if canonical == aliases || !canonical.starts_with(home) || !visited.insert(canonical.clone()) {
+        return Ok(());
+    }
+
+    let content = read_text_or_empty(&canonical)?;
+    files.push(canonical.clone());
+    for line in content.lines() {
+        if let Some(included) = sourced_file_path(line, &canonical, home) {
+            collect_sourced_config_files(&included, home, aliases, visited, files, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+// Follow simple local source directives so modular dotfile layouts can be
+// imported without executing any shell configuration.
+fn scanned_shell_config_files(setup: &ShellSetup) -> Result<Vec<PathBuf>, String> {
+    let home = fs::canonicalize(home_dir()?)
+        .map_err(|error| format!("HOME could not be resolved: {}", error))?;
+    let aliases = fs::canonicalize(aliases_file()?).unwrap_or_else(|_| home.join(".easyalias/aliases.sh"));
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+    collect_sourced_config_files(
+        &setup.config_file,
+        &home,
+        &aliases,
+        &mut visited,
+        &mut files,
+        0,
+    )?;
+    Ok(files)
+}
+
 pub(crate) fn scan_shell_aliases(setup: &ShellSetup) -> Result<Vec<ShellAliasCandidate>, String> {
-    Ok(find_shell_aliases(&read_text_or_empty(&setup.config_file)?))
+    let mut candidates = Vec::new();
+    for path in scanned_shell_config_files(setup)? {
+        let source_file = display_home_path(path.clone())?;
+        for mut candidate in find_shell_aliases(&read_text_or_empty(&path)?) {
+            // Source-file based ids stay valid when a missing startup file is
+            // created between the first-run scan and the user's import click.
+            candidate.id = format!("shell-{}-line-{}", source_file, candidate.line_number);
+            candidate.source_file = source_file.clone();
+            candidates.push(candidate);
+        }
+    }
+
+    let mut name_counts: HashMap<String, usize> = HashMap::new();
+    for candidate in &candidates {
+        *name_counts.entry(candidate.name.clone()).or_default() += 1;
+    }
+    Ok(candidates
+        .into_iter()
+        .filter(|candidate| name_counts.get(&candidate.name) == Some(&1))
+        .collect())
 }
 
 pub(crate) fn mark_import_handled() -> Result<(), String> {
@@ -120,9 +232,8 @@ pub(crate) fn mark_import_handled() -> Result<(), String> {
         .map_err(|error| format!("{} could not be written: {}", path.display(), error))
 }
 
-pub(crate) fn next_shell_backup_file(setup: &ShellSetup) -> Result<PathBuf, String> {
-    let file_name = setup
-        .config_file
+pub(crate) fn next_shell_backup_file(path: &Path) -> Result<PathBuf, String> {
+    let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(".shellrc");
@@ -134,7 +245,10 @@ pub(crate) fn next_shell_backup_file(setup: &ShellSetup) -> Result<PathBuf, Stri
         } else {
             format!("{}.easyalias-backup-{}-{}", file_name, timestamp, suffix)
         };
-        let candidate = home_dir()?.join(backup_name);
+        let candidate = path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(backup_name);
         if !candidate.exists() {
             return Ok(candidate);
         }
@@ -286,7 +400,7 @@ pub(crate) fn import_shell_aliases(
     let import_id = unix_timestamp()?;
     for candidate in &selected {
         aliases.push(AliasEntry {
-            id: format!("imported-{}-{}", import_id, candidate.line_number),
+            id: format!("imported-{}-{}", import_id, candidate.id),
             name: candidate.name.clone(),
             path: String::new(),
             action: "custom".to_string(),
@@ -301,29 +415,38 @@ pub(crate) fn import_shell_aliases(
     }
     aliases.sort_by(|left, right| left.name.cmp(&right.name));
 
-    let shell_content = read_text_or_empty(&setup.config_file)?;
-    let selected_lines: HashMap<usize, &str> = selected
-        .iter()
-        .map(|candidate| (candidate.line_number, candidate.name.as_str()))
-        .collect();
-    let next_shell_content = replace_imported_alias_lines(&shell_content, &selected_lines);
-    let backup_path = next_shell_backup_file(&setup)?;
+    let mut updates = Vec::new();
+    let mut backup_files = Vec::new();
+    for config_path in scanned_shell_config_files(&setup)? {
+        let source_file = display_home_path(config_path.clone())?;
+        let selected_lines: HashMap<usize, &str> = selected
+            .iter()
+            .filter(|candidate| candidate.source_file == source_file)
+            .map(|candidate| (candidate.line_number, candidate.name.as_str()))
+            .collect();
+        if selected_lines.is_empty() {
+            continue;
+        }
 
-    fs::write(&backup_path, &shell_content)
-        .map_err(|error| format!("{} could not be written: {}", backup_path.display(), error))?;
+        let content = read_text_or_empty(&config_path)?;
+        let next_content = replace_imported_alias_lines(&content, &selected_lines);
+        let backup_path = next_shell_backup_file(&config_path)?;
+        fs::write(&backup_path, &content)
+            .map_err(|error| format!("{} could not be written: {}", backup_path.display(), error))?;
+        backup_files.push(display_home_path(backup_path)?);
+        updates.push((config_path, next_content));
+    }
+
     write_alias_files(&aliases)?;
-    fs::write(&setup.config_file, next_shell_content).map_err(|error| {
-        format!(
-            "{} could not be updated: {}",
-            setup.config_file.display(),
-            error
-        )
-    })?;
+    for (path, content) in updates {
+        fs::write(&path, content)
+            .map_err(|error| format!("{} could not be updated: {}", path.display(), error))?;
+    }
     mark_import_handled()?;
 
     Ok(ImportResult {
         state: app_state(aliases, &setup, Vec::new())?,
         imported_count: selected.len(),
-        backup_file: display_home_path(backup_path)?,
+        backup_file: backup_files.join(", "),
     })
 }

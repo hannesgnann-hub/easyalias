@@ -83,7 +83,12 @@ pub(crate) fn read_text_or_empty(path: &Path) -> Result<String, String> {
 // Shorten paths below HOME for display, e.g. /Users/name/.easyalias -> ~/.easyalias.
 pub(crate) fn display_home_path(path: PathBuf) -> Result<String, String> {
     let home = home_dir()?;
-    if let Ok(stripped) = path.strip_prefix(&home) {
+    // Source-file discovery resolves symlinks to prevent duplicate visits.
+    // Do the same for HOME so macOS's /var -> /private/var alias still
+    // displays a stable ~/ path and can be matched during import.
+    let canonical_home = fs::canonicalize(&home).unwrap_or_else(|_| home.clone());
+    let canonical_path = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if let Ok(stripped) = canonical_path.strip_prefix(&canonical_home) {
         return Ok(format!("~/{}", stripped.display()));
     }
 

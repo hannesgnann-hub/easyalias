@@ -39,6 +39,7 @@ pub(crate) struct ShellAliasCandidate {
     pub(crate) name: String,
     pub(crate) command: String,
     pub(crate) line_number: usize,
+    pub(crate) source_file: String,
 }
 
 // State returned to the frontend on load/save. The shell details let the UI

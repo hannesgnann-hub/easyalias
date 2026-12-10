@@ -116,13 +116,105 @@ pub(crate) fn find_shell_aliases(content: &str) -> Vec<ShellAliasCandidate> {
         .collect()
 }
 
+const MAX_SOURCED_CONFIG_DEPTH: usize = 12;
+
+// Parse only a simple `source file` / `. file` line. This deliberately never
+// invokes a shell: dynamic expressions, globs and substitutions are ignored.
+fn sourced_file_path(line: &str, including_file: &Path, home: &Path) -> Option<PathBuf> {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with('#') {
+        return None;
+    }
+
+    let argument = if let Some(rest) = trimmed.strip_prefix("source") {
+        rest.chars().next().is_some_and(char::is_whitespace).then_some(rest)
+    } else if let Some(rest) = trimmed.strip_prefix('.') {
+        rest.chars().next().is_some_and(char::is_whitespace).then_some(rest)
+    } else {
+        None
+    }?;
+    let value = decode_alias_value(argument.trim_start())?;
+    let path = if value == "~" || value == "$HOME" || value == "${HOME}" {
+        home.to_path_buf()
+    } else if let Some(rest) = value
+        .strip_prefix("~/")
+        .or_else(|| value.strip_prefix("$HOME/"))
+        .or_else(|| value.strip_prefix("${HOME}/"))
+    {
+        home.join(rest)
+    } else {
+        // Variables other than the explicit HOME forms above need a shell to
+        // resolve correctly, so treat them as unsupported rather than guessing.
+        if value.contains(['$', '`', '*', '?', '[', ']', '{', '}']) {
+            return None;
+        }
+        let candidate = PathBuf::from(&value);
+        if candidate.is_absolute() {
+            candidate
+        } else {
+            including_file.parent()?.join(candidate)
+        }
+    };
+
+    let canonical = fs::canonicalize(path).ok()?;
+    canonical.starts_with(home).then_some(canonical)
+}
+
+fn collect_sourced_config_files(
+    path: &Path,
+    home: &Path,
+    aliases: &Path,
+    visited: &mut HashSet<PathBuf>,
+    files: &mut Vec<PathBuf>,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > MAX_SOURCED_CONFIG_DEPTH {
+        return Ok(());
+    }
+
+    let canonical = match fs::canonicalize(path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("{} could not be read: {}", path.display(), error)),
+    };
+    if canonical == aliases || !canonical.starts_with(home) || !visited.insert(canonical.clone()) {
+        return Ok(());
+    }
+
+    let content = read_text_or_empty(&canonical)?;
+    files.push(canonical.clone());
+    for line in content.lines() {
+        if let Some(included) = sourced_file_path(line, &canonical, home) {
+            collect_sourced_config_files(&included, home, aliases, visited, files, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+// Follow simple local source directives so modular dotfile layouts can be
+// imported without executing any shell configuration.
+fn scanned_shell_config_files(setup: &ShellSetup) -> Result<Vec<PathBuf>, String> {
+    let home = fs::canonicalize(home_dir()?)
+        .map_err(|error| format!("HOME could not be resolved: {}", error))?;
+    let aliases = fs::canonicalize(aliases_file()?).unwrap_or_else(|_| home.join(".easyalias/aliases.zsh"));
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+
+    for path in &setup.config_files {
+        collect_sourced_config_files(path, &home, &aliases, &mut visited, &mut files, 0)?;
+    }
+    Ok(files)
+}
+
 pub(crate) fn scan_shell_aliases(setup: &ShellSetup) -> Result<Vec<ShellAliasCandidate>, String> {
     let mut candidates = Vec::new();
 
-    for (file_index, path) in setup.config_files.iter().enumerate() {
+    for path in scanned_shell_config_files(setup)? {
         let source_file = display_home_path(path.clone())?;
-        for mut candidate in find_shell_aliases(&read_text_or_empty(path)?) {
-            candidate.id = format!("shell-{}-line-{}", file_index, candidate.line_number);
+        for mut candidate in find_shell_aliases(&read_text_or_empty(&path)?) {
+            // Source-file based ids stay valid when a missing startup file is
+            // created between the first-run scan and the user's import click.
+            candidate.id = format!("shell-{}-line-{}", source_file, candidate.line_number);
             candidate.source_file = source_file.clone();
             candidates.push(candidate);
         }
@@ -351,7 +443,7 @@ pub(crate) fn import_shell_aliases(
 
     let mut updates = Vec::new();
     let mut backup_files = Vec::new();
-    for config_path in &setup.config_files {
+    for config_path in scanned_shell_config_files(&setup)? {
         let source_file = display_home_path(config_path.clone())?;
         let selected_lines: HashMap<usize, &str> = selected
             .iter()
@@ -362,14 +454,14 @@ pub(crate) fn import_shell_aliases(
             continue;
         }
 
-        let content = read_text_or_empty(config_path)?;
+        let content = read_text_or_empty(&config_path)?;
         let next_content = replace_imported_alias_lines(&content, &selected_lines);
-        let backup_path = next_shell_backup_file(config_path)?;
+        let backup_path = next_shell_backup_file(&config_path)?;
         fs::write(&backup_path, &content).map_err(|error| {
             format!("{} could not be written: {}", backup_path.display(), error)
         })?;
         backup_files.push(display_home_path(backup_path)?);
-        updates.push((config_path.clone(), next_content));
+        updates.push((config_path, next_content));
     }
 
     write_alias_files(&aliases)?;

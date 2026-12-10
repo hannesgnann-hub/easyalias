@@ -182,7 +182,7 @@ Before selected lines are changed, EasyAlias creates a timestamped backup next t
 ~/.zshrc.easyalias-backup-<timestamp>
 ```
 
-Imported entries become Custom Commands. Their original lines are replaced with harmless `:` markers; unselected aliases and all other configuration remain unchanged. Choosing **Skip Import** leaves the detected aliases untouched and closes only the automatic first-start prompt. The manual import icon remains available, and aliases already managed by EasyAlias are excluded from later rescans.
+Imported entries become Custom Commands. Their original lines are replaced with harmless `:` markers; unselected aliases and all other configuration remain unchanged. EasyAlias also follows simple local `source path` and `. path` declarations below your home folder, including `$HOME`, `${HOME}`, `~/...`, and relative paths. Dynamic shell expressions, globs, files outside your home folder, and EasyAlias' generated alias file are ignored. Choosing **Skip Import** leaves the detected aliases untouched and closes only the automatic first-start prompt. The manual import icon remains available, and aliases already managed by EasyAlias are excluded from later rescans.
 
 For safety, alias options, indented or multiline declarations, repeated names, malformed aliases, multiple assignments on one line, and the `easya` shortcut are skipped.
 

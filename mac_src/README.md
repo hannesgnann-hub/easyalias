@@ -152,7 +152,7 @@ alias ll='ls -lah'
 alias project="cd \"$HOME/Desktop/My Project\""
 ```
 
-The file is parsed as text and is never executed during detection. When matches are found, the first-start dialog lets you select which aliases EasyAlias should manage. The import icon in the top-right corner runs the same safe scan again at any time, including after the first-start prompt was skipped. Selected aliases are imported as Custom Commands so their command text remains intact.
+The file is parsed as text and is never executed during detection. EasyAlias also follows simple local `source path` and `. path` declarations below your home folder, including `$HOME`, `${HOME}`, `~/...`, and relative paths. Dynamic shell expressions, globs, files outside your home folder, and EasyAlias' generated alias file are ignored. When matches are found, the first-start dialog lets you select which aliases EasyAlias should manage. The import icon in the top-right corner runs the same safe scan again at any time, including after the first-start prompt was skipped. Selected aliases are imported as Custom Commands so their command text remains intact.
 
 Before changing selected lines, EasyAlias creates a timestamped backup:
 
