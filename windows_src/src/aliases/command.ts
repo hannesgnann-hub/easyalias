@@ -53,9 +53,12 @@ export function buildCommandPreview(entry: Pick<AliasEntry, "path" | "action" | 
     case "compile_maven":
       // Maven is expected on PATH; the selected folder becomes the build root.
       return path ? `cd /d ${path} && call mvn clean package` : "";
-    case "custom":
-      // Custom commands are passed through deliberately. The user owns them.
-      return entry.customCommand?.trim() ?? "";
+    case "custom": {
+      const command = entry.customCommand?.trim() ?? "";
+      // Without a location, cmd runs from the caller's current directory.
+      // pushd/popd scopes a selected location to this command file instead.
+      return command && path ? `pushd ${path} && (${command} & popd)` : command;
+    }
   }
 }
 

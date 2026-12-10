@@ -37,8 +37,13 @@ export function buildCommandPreview(entry: Pick<AliasEntry, "path" | "action" | 
       return path ? `cd ${path} && ./gradlew build` : "";
     case "compile_maven":
       return path ? `cd ${path} && mvn clean package` : "";
-    case "custom":
-      return entry.customCommand?.trim() ?? "";
+    case "custom": {
+      const command = entry.customCommand?.trim() ?? "";
+      // A custom command without a location keeps the terminal's current
+      // directory. With a location, a subshell runs it there without moving
+      // the user's terminal to a different directory afterwards.
+      return command && path ? `(cd ${path} && ${command})` : command;
+    }
   }
 }
 

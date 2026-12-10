@@ -67,6 +67,15 @@ fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
     }
 }
 
+#[test]
+fn custom_aliases_use_a_selected_path_without_changing_the_calling_shell() {
+    assert_eq!(alias_command("custom", "", "npm run dev"), "npm run dev");
+    assert_eq!(
+        alias_command("custom", "~/Projects/app", "npm run dev"),
+        r#"(cd "$HOME/Projects/app" && npm run dev)"#
+    );
+}
+
 fn test_automation(id: &str, name: &str, command: &str) -> Automation {
     Automation {
         id: id.to_string(),

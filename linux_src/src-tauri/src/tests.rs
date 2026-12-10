@@ -63,6 +63,15 @@ fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
 }
 
 #[test]
+fn custom_aliases_use_a_selected_path_without_changing_the_calling_shell() {
+    assert_eq!(alias_command("custom", "", "npm run dev"), "npm run dev");
+    assert_eq!(
+        alias_command("custom", "~/Projects/app", "npm run dev"),
+        r#"(cd "$HOME/Projects/app" && npm run dev)"#
+    );
+}
+
+#[test]
 fn parses_only_safe_single_line_aliases() {
     let alias = parse_shell_alias_line("alias ll='ls -lah'", 3).unwrap();
     assert_eq!(alias.name, "ll");

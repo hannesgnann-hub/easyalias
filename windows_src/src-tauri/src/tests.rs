@@ -74,6 +74,15 @@ fn test_alias(id: &str, name: &str, command: &str) -> AliasEntry {
 }
 
 #[test]
+fn custom_aliases_use_a_selected_path() {
+    assert_eq!(alias_command("custom", "", "npm run dev"), "npm run dev");
+    assert_eq!(
+        alias_command("custom", "~/Projects/app", "npm run dev"),
+        r#"pushd "%USERPROFILE%\Projects\app" && (npm run dev & popd)"#
+    );
+}
+
+#[test]
 fn parses_only_simple_command_files() {
     assert_eq!(
         parse_legacy_command_script("@echo off\r\ngit status --short %*\r\n"),

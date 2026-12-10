@@ -205,7 +205,7 @@ source ~/.zshrc
 | Run | `"<path>"` |
 | Gradle Build | `cd "<path>" && ./gradlew build` |
 | Maven Build | `cd "<path>" && mvn clean package` |
-| Custom Command | user-provided bash/zsh command |
+| Custom Command | user-provided bash/zsh command; uses the selected folder when one is set, otherwise the terminal's current folder |
 
 The Run action expects the selected file to be executable. Make a script executable with:
 

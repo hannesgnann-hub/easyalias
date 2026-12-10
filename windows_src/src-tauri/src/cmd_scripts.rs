@@ -82,12 +82,21 @@ pub(crate) fn build_command_preview(alias: &AliasEntry) -> String {
                 format!("cd /d {} && call mvn clean package", path)
             }
         }
-        "custom" => alias
-            .custom_command
-            .as_deref()
-            .unwrap_or(&alias.command_preview)
-            .trim()
-            .to_string(),
+        "custom" => {
+            let command = alias
+                .custom_command
+                .as_deref()
+                .unwrap_or(&alias.command_preview)
+                .trim();
+            if command.is_empty() || path.is_empty() {
+                command.to_string()
+            } else {
+                // The generated .cmd file is executed in its own cmd.exe
+                // process. pushd/popd keeps a selected folder local to this
+                // command while an empty path uses the caller's directory.
+                format!("pushd {} && ({} & popd)", path, command)
+            }
+        }
         _ => alias.command_preview.trim().to_string(),
     }
 }

@@ -204,7 +204,14 @@ pub(crate) fn alias_command(action: &str, path: &str, custom_command: &str) -> S
         "execute" => path.clone(),
         "compile_gradle" => with_path(format!("cd {} && ./gradlew build", path)),
         "compile_maven" => with_path(format!("cd {} && mvn clean package", path)),
-        "custom" => custom_command.trim().to_string(),
+        "custom" => {
+            let command = custom_command.trim();
+            if command.is_empty() || path.is_empty() {
+                command.to_string()
+            } else {
+                format!("(cd {} && {})", path, command)
+            }
+        }
         _ => String::new(),
     }
 }

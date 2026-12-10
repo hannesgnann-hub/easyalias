@@ -345,7 +345,7 @@ An alias is stored like this:
 | Execute | `"<path>"` |
 | Gradle Build | `cd "<path>" && ./gradlew build` |
 | Maven Build | `cd "<path>" && mvn clean package` |
-| Custom Command | user-provided shell command |
+| Custom Command | user-provided shell command; uses the selected folder when one is set, otherwise the terminal's current folder |
 
 ## Automation Data Model
 

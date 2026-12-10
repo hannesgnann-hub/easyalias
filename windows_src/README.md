@@ -272,7 +272,7 @@ A shortcut is stored like this:
 | Execute | `call "<path>" %*` |
 | Gradle Build | `cd /d "<path>" && call gradlew.bat build` |
 | Maven Build | `cd /d "<path>" && call mvn clean package` |
-| Custom Command | user-provided cmd/batch command |
+| Custom Command | user-provided cmd/batch command; uses the selected folder when one is set, otherwise the terminal's current folder |
 
 ## Automation Data Model
 
