@@ -194,6 +194,9 @@ pub(crate) fn write_command_scripts(aliases: &[AliasEntry]) -> Result<(), String
         }
     }
 
+    // PowerShell reads the same aliases from aliases.ps1 (see powershell.rs).
+    write_powershell_script(aliases)?;
+
     Ok(())
 }
 

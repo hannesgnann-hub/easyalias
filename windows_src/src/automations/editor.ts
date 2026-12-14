@@ -138,6 +138,22 @@ export function automationStepLabel(step: AutomationStep) {
   return step.command || "Command not configured";
 }
 
+// Existing groups are shown as one-click chips next to the group field, so
+// picking a group never needs a popover. Clicking the selected chip clears it.
+function renderEditorGroupChoices() {
+  const groups = automationGroups(state.automations);
+  if (!groups.length) return `<span class="automation-group-hint">Type a name to start your first group.</span>`;
+  const current = state.automationEditor?.group.trim() ?? "";
+  return `<div class="automation-group-choices" role="group" aria-label="Existing groups">
+    ${groups
+      .map(
+        (name) =>
+          `<button type="button" class="automation-group-option ${current === name ? "is-selected" : ""}" aria-pressed="${current === name}" data-automation-action="pick-editor-group" data-group="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+      )
+      .join("")}
+  </div>`;
+}
+
 export function renderAutomationEditor() {
   if (!state.automationEditor) return "";
 
@@ -167,29 +183,13 @@ export function renderAutomationEditor() {
               <button class="picker-button automation-folder-button" type="button" title="Choose working directory" aria-label="Choose working directory" data-automation-action="pick-folder"><i data-lucide="folder-open"></i></button>
             </span>
           </label>
-          <label>
-            Group <span class="automation-optional">(optional)</span>
-            <span class="automation-path-row">
-              <input name="automation-group" value="${escapeHtml(state.automationEditor.group)}" placeholder="e.g. Backend, or type a new name" autocomplete="off" maxlength="60" />
-              <button class="picker-button automation-group-picker-button" type="button" title="Choose an existing group" aria-label="Choose an existing group" aria-expanded="${state.automationEditorGroupPickerOpen}" data-automation-action="toggle-editor-group-picker"><i data-lucide="tags"></i></button>
-            </span>
-            ${
-              state.automationEditorGroupPickerOpen
-                ? `<div class="automation-group-picker automation-group-picker-editor" role="group" aria-label="Existing groups">
-                    ${
-                      automationGroups(state.automations).length
-                        ? automationGroups(state.automations)
-                            .map(
-                              (name) =>
-                                `<button type="button" class="automation-group-option ${state.automationEditor!.group.trim() === name ? "is-selected" : ""}" data-automation-action="pick-editor-group" data-group="${escapeHtml(name)}">${escapeHtml(name)}</button>`
-                            )
-                            .join("")
-                        : `<p class="automation-group-picker-empty">No groups yet. Type a new name above.</p>`
-                    }
-                  </div>`
-                : ""
-            }
-          </label>
+          <div class="automation-group-field">
+            <label for="automation-group-input">Group <span class="automation-optional">(optional)</span></label>
+            <div class="automation-group-row">
+              <input id="automation-group-input" name="automation-group" value="${escapeHtml(state.automationEditor.group)}" placeholder="e.g. Backend" autocomplete="off" maxlength="60" />
+              ${renderEditorGroupChoices()}
+            </div>
+          </div>
         </div>
 
         ${renderShareChoice("automation", Boolean(state.automationEditor.global), Boolean(state.automationEditor.everywhere))}

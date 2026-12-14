@@ -560,7 +560,16 @@ export function bindAutomationEvents() {
   document.querySelectorAll<HTMLAnchorElement>("[data-external-link]").forEach((link) => link.addEventListener("click", openExternalLink));
   document.querySelector<HTMLInputElement>('input[name="automation-name"]')?.addEventListener("input", (event) => updateAutomationEditor("name", (event.target as HTMLInputElement).value));
   document.querySelector<HTMLInputElement>('input[name="automation-path"]')?.addEventListener("input", (event) => updateAutomationEditor("path", (event.target as HTMLInputElement).value));
-  document.querySelector<HTMLInputElement>('input[name="automation-group"]')?.addEventListener("input", (event) => updateAutomationEditor("group", (event.target as HTMLInputElement).value));
+  document.querySelector<HTMLInputElement>('input[name="automation-group"]')?.addEventListener("input", (event) => {
+    const value = (event.target as HTMLInputElement).value;
+    updateAutomationEditor("group", value);
+    // Keep the chip highlight in sync while typing, without a re-render.
+    document.querySelectorAll<HTMLButtonElement>('[data-automation-action="pick-editor-group"]').forEach((chip) => {
+      const selected = chip.dataset.group === value.trim();
+      chip.classList.toggle("is-selected", selected);
+      chip.setAttribute("aria-pressed", String(selected));
+    });
+  });
   document.querySelectorAll<HTMLSelectElement>('select[name="automation-step-kind"]').forEach((select) => select.addEventListener("change", () => updateAutomationStep(Number(select.dataset.stepIndex), "kind", select.value as AutomationStepKind, true)));
   document.querySelectorAll<HTMLTextAreaElement>('textarea[name="automation-step-command"]').forEach((input) => input.addEventListener("input", () => updateAutomationStep(Number(input.dataset.stepIndex), "command", input.value)));
   document.querySelectorAll<HTMLSelectElement>('select[name="automation-step-behavior"]').forEach((select) => select.addEventListener("change", () => updateAutomationStep(Number(select.dataset.stepIndex), "behavior", select.value as AutomationCommandBehavior)));
@@ -728,13 +737,10 @@ export function bindAutomationEvents() {
         state.automationFilter = "groups";
         render();
       }
-      if (action === "toggle-editor-group-picker") {
-        state.automationEditorGroupPickerOpen = !state.automationEditorGroupPickerOpen;
-        render();
-      }
       if (action === "pick-editor-group") {
-        updateAutomationEditor("group", button.dataset.group ?? "");
-        state.automationEditorGroupPickerOpen = false;
+        const picked = button.dataset.group ?? "";
+        const current = state.automationEditor?.group.trim() ?? "";
+        updateAutomationEditor("group", current === picked ? "" : picked);
         render();
       }
     });

@@ -57,12 +57,12 @@ Not included, because they only make sense for a windowed app: global hotkeys, t
 
 | File | Shared with the desktop app |
 | --- | --- |
-| `~\.easyalias\config.json`, `bin\*.cmd` | yes |
+| `~\.easyalias\config.json`, `bin\*.cmd`, `aliases.ps1` | yes |
 | `~\.easyalias\automations.json`, `timed-automations.json`, trash files | yes |
 | `~\.easyalias\sun-location.json` | yes |
 | `~\.easyalias\tui-settings.json` | no (theme and suggestions of the TUI only) |
 
-Every alias becomes a tiny `.cmd` file in `~\.easyalias\bin`, and the TUI adds that folder to your user PATH once, just like the app. Open a new terminal afterwards so it sees the new PATH. The TUI does not create the app's `easya.cmd` launcher (an existing one is left alone). Command names are case-insensitive on Windows, so `GS` and `gs` count as the same alias.
+Every alias becomes a tiny `.cmd` file in `~\.easyalias\bin`, and the TUI adds that folder to your user PATH once, just like the app. Open a new terminal afterwards so it sees the new PATH. The TUI does not create the app's `easya.cmd` launcher (an existing one is left alone). Command names are case-insensitive on Windows, so `GS` and `gs` count as the same alias. The TUI also keeps `aliases.ps1` current, the PowerShell version of your aliases; connecting it to your PowerShell profile is done once in the desktop app (**Settings → PowerShell**) or by adding the line from the [app README](../windows_src/README.md#powershell) yourself.
 
 Schedules are Task Scheduler tasks under the same names the desktop app uses, so an automation has one schedule no matter which program saved it. The task starts `easyalias-tui.exe` from where it was installed; if you move the program, save the schedule again. Because the TUI is a console program, a console window may appear briefly while a scheduled automation runs.
 

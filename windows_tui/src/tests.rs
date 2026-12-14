@@ -694,3 +694,16 @@ fn keeps_the_sync_choice_of_the_desktop_app() {
     let saved = serde_json::to_value(&automation).unwrap();
     assert_eq!(saved["global"].as_bool(), Some(true));
 }
+
+#[test]
+fn saving_aliases_also_writes_the_powershell_file() {
+    let _home_lock = HOME_LOCK.lock().unwrap();
+    let _profile = TemporaryProfile::create();
+    let mut alias = test_alias("1", "proj", "");
+    alias.action = "navigate".to_string();
+    alias.path = "~/Projects".to_string();
+    save_aliases(vec![alias, test_alias("2", "gp", "git pull")]).unwrap();
+    let file = fs::read_to_string(powershell_script_file().unwrap()).unwrap();
+    assert!(file.contains("function global:proj { Set-Location -LiteralPath (Join-Path $HOME 'Projects') }"));
+    assert!(file.contains("function global:gp { & (Join-Path $HOME '.easyalias\\bin\\gp.cmd') @args }"));
+}

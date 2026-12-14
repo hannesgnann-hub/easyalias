@@ -47,7 +47,7 @@ After installing, open a **new** terminal window to use your aliases.
   </tr>
 </table>
 
-More screenshots: [suggestions](docs/assets/readme/suggestions.png) · [automation editor](docs/assets/readme/automation-editor.png) · [hotkeys](docs/assets/readme/hotkey.png) · [backup export](docs/assets/readme/export.png) · [import](docs/assets/readme/import.png) · [trash](docs/assets/readme/trash.png) · [tutorial](docs/assets/readme/tutorial.png)
+More screenshots: [sync](docs/assets/readme/sync-aliases.png) · [sync choice](docs/assets/readme/share-choice.png) · [settings](docs/assets/readme/settings-sync.png) · [import review](docs/assets/readme/import-review.png) · [PowerShell](docs/assets/readme/powershell.png) · [suggestions](docs/assets/readme/suggestions.png) · [automation editor](docs/assets/readme/automation-editor.png) · [hotkeys](docs/assets/readme/hotkey.png) · [backup export](docs/assets/readme/export.png) · [import](docs/assets/readme/import.png) · [trash](docs/assets/readme/trash.png) · [tutorial](docs/assets/readme/tutorial.png)
 
 ## How it works
 
@@ -55,15 +55,15 @@ EasyAlias stores your aliases as JSON and generates the shell files from them, s
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Generated aliases | `~/.easyalias/aliases.zsh` | `~/.easyalias/aliases.sh` | one `.cmd` file per alias in `~/.easyalias/bin` |
-| Connected through | `source` line in `.zshrc`, `.bash_profile`, `.bashrc` | `source` line in `.bashrc` or `.zshrc` | user `PATH` |
+| Generated aliases | `~/.easyalias/aliases.zsh` | `~/.easyalias/aliases.sh` | one `.cmd` file per alias in `~/.easyalias/bin`, plus `~/.easyalias/aliases.ps1` for PowerShell |
+| Connected through | `source` line in `.zshrc`, `.bash_profile`, `.bashrc` | `source` line in `.bashrc` or `.zshrc` | user `PATH`; PowerShell profile when connected in Settings |
 | Schedules run via | `launchd` | systemd user timers | Task Scheduler |
 
 When EasyAlias imports aliases from your existing shell files, it writes a backup of every file it changes first.
 
 ### Marketplace packages
 
-Packages from the marketplace are `*.easyaliaspack.json` files. Import them with **Import** in the alias view (for the aliases) or the automation view (for the automations). For safety, EasyAlias rebuilds every alias command itself instead of trusting the file, never takes a global hotkey from a package, and rejects packages made for another platform. The format is described in [mac_src/README.md](mac_src/README.md#favorites-backups-and-trash).
+Packages from the marketplace are `*.easyaliaspack.json` files. They contain commands that run in your terminal, so only import packages you trust and read the commands first: the import dialog lists every alias command and every automation step before anything is saved. Import them with **Import** in the alias view (for the aliases) or the automation view (for the automations). For safety, EasyAlias rebuilds every alias command itself instead of trusting the file, never takes a global hotkey from a package, and rejects packages made for another platform. The format is described in [mac_src/README.md](mac_src/README.md#favorites-backups-and-trash).
 
 ## Repository
 

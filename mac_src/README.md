@@ -282,6 +282,8 @@ Optionally, EasyAlias keeps chosen aliases and automations the same on all your 
 
 EasyAlias installs a menu-bar item (a monochrome template icon that follows the menu-bar color). Closing the window hides it instead of quitting, so scheduled and shortcut triggers keep working. Reopen the window with a left click on the icon or **Show EasyAlias** from the right-click menu; **Quit EasyAlias** (or `Cmd+Q`) is the real exit.
 
+The app menu has the usual macOS entries: **EasyAlias → Settings…** (`Cmd+,`) opens the Settings view from anywhere in the app, next to About, Hide and Quit, plus the Edit menu for copy and paste.
+
 **Start at login** (Settings) registers a launch agent that starts EasyAlias hidden in the menu bar when you sign in, using the `--autostarted` flag.
 
 ## Development

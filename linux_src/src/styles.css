@@ -1058,6 +1058,26 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.import-trust-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--warning-text-strong);
+}
+
+.import-steps {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.import-steps .import-step-wait {
+  color: var(--text-muted);
+}
+
 .import-intro,
 .import-safety {
   margin: 0;
@@ -1625,8 +1645,45 @@ textarea:focus {
   padding: 0 12px;
 }
 
-.automation-group-picker-editor {
-  margin-top: 4px;
+.automation-group-field {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 7px;
+  min-width: 0;
+}
+
+.automation-form-grid .automation-group-field > label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.automation-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.automation-group-row input {
+  flex: 0 1 240px;
+  min-width: 160px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.automation-group-choices {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.automation-group-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
 }
 
 .automation-group-grid {
@@ -1867,7 +1924,7 @@ textarea:focus {
 
 .automation-form-grid {
   display: grid;
-  grid-template-columns: minmax(160px, 0.65fr) minmax(240px, 1.1fr) minmax(150px, 0.55fr);
+  grid-template-columns: minmax(180px, 0.8fr) minmax(240px, 1.2fr);
   gap: 14px;
 }
 

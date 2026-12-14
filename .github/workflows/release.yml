@@ -1,0 +1,183 @@
+# Builds the desktop apps for every system and attaches them to the release.
+#
+# Runs when a release is published on GitHub. The tag has to match the
+# version in the tauri.conf.json files (tag v1.2.0 -> "version": "1.2.0").
+# To rebuild the files of an existing release: Actions -> Release -> Run workflow.
+
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v1.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - id: version
+        run: |
+          version="${TAG#v}"
+          for app in mac_src linux_src windows_src; do
+            found=$(jq -r .version "$app/src-tauri/tauri.conf.json")
+            if [ "$found" != "$version" ]; then
+              echo "::error::$app is version $found, but the tag is $TAG"
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: check-version
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mac_src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mac_src/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mac_src/src-tauri
+      - run: npm ci
+      # One app for Apple silicon and Intel Macs.
+      - run: npx tauri build --target universal-apple-darwin --bundles app
+      - name: Zip and upload
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+          # Ad-hoc signature, so macOS does not report the unsigned app as damaged.
+          codesign --force --deep --sign - EasyAlias.app
+          file="Mac_EasyAlias_${{ needs.check-version.outputs.version }}.app.zip"
+          ditto -c -k --keepParent EasyAlias.app "$file"
+          gh release upload "$TAG" "$file" --clobber --repo "$GITHUB_REPOSITORY"
+
+  windows:
+    needs: check-version
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows_src
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows_src/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows_src/src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles nsis
+      - name: Upload
+        run: |
+          cd src-tauri/target/release/bundle/nsis
+          for installer in *-setup.exe; do
+            mv "$installer" "Windows_$installer"
+            gh release upload "$TAG" "Windows_$installer" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+
+  linux:
+    needs: check-version
+    strategy:
+      fail-fast: false
+      matrix:
+        # ARM64 for the Raspberry Pi and ARM laptops, x64 for everything else.
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: linux_src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: linux_src/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: linux_src/src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles deb,rpm
+      - name: Upload
+        run: |
+          cd src-tauri/target/release/bundle
+          for package in deb/*.deb rpm/*.rpm; do
+            file="Linux_$(basename "$package")"
+            mv "$package" "$file"
+            gh release upload "$TAG" "$file" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+
+  checksums:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: SHA256SUMS.txt
+        run: |
+          mkdir assets && cd assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Mac_*" --pattern "Windows_*" --pattern "Linux_*"
+          sha256sum * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          {
+            echo "### SHA-256"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Ready to paste into release-metadata.json of the website.
+      - name: Website metadata
+        working-directory: assets
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          asset() { f=$(ls $1 2>/dev/null | head -n 1); [ -n "$f" ] && jq -n --arg url "$base/$f" --argjson size "$(stat -c %s "$f")" '{url: $url, sizeBytes: $size}' || echo null; }
+          jq -n --arg tag "$TAG" --arg release "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --argjson mac "$(asset 'Mac_*.app.zip')" \
+            --argjson windows "$(asset 'Windows_*-setup.exe')" \
+            --argjson linuxDeb "$(asset 'Linux_*_arm64.deb')" \
+            --argjson linuxRpm "$(asset 'Linux_*.aarch64.rpm')" \
+            --argjson linuxDebX64 "$(asset 'Linux_*_amd64.deb')" \
+            --argjson linuxRpmX64 "$(asset 'Linux_*.x86_64.rpm')" \
+            '{tagName: $tag, releaseUrl: $release, assets: {mac: $mac, windows: $windows, linuxDeb: $linuxDeb, linuxRpm: $linuxRpm, linuxDebX64: $linuxDebX64, linuxRpmX64: $linuxRpmX64}}' > release-metadata.json
+          {
+            echo "### release-metadata.json for the website"
+            echo '```json'
+            cat release-metadata.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

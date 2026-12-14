@@ -82,12 +82,20 @@ pub(crate) fn build_command_preview(alias: &AliasEntry) -> String {
                 format!("cd /d {} && call mvn clean package", path)
             }
         }
-        "custom" => alias
-            .custom_command
-            .as_deref()
-            .unwrap_or(&alias.command_preview)
-            .trim()
-            .to_string(),
+        "custom" => {
+            let command = alias
+                .custom_command
+                .as_deref()
+                .unwrap_or(&alias.command_preview)
+                .trim();
+            if command.is_empty() || path.is_empty() {
+                command.to_string()
+            } else {
+                // Same as the desktop app: pushd/popd runs the command in the
+                // selected folder and returns to the caller's directory.
+                format!("pushd {} && ({} & popd)", path, command)
+            }
+        }
         _ => alias.command_preview.trim().to_string(),
     }
 }
@@ -156,6 +164,9 @@ pub(crate) fn write_command_scripts(aliases: &[AliasEntry]) -> Result<(), String
         fs::write(&path, script)
             .map_err(|error| format!("{} could not be written: {}", path.display(), error))?;
     }
+
+    // PowerShell reads the same aliases from aliases.ps1 (see powershell.rs).
+    write_powershell_script(aliases)?;
 
     Ok(())
 }

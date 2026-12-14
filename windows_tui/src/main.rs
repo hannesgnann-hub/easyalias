@@ -35,6 +35,7 @@ mod platform;
 mod preview;
 mod suggestions;
 mod tui;
+mod powershell;
 
 use models::*;
 use paths::*;
@@ -50,6 +51,7 @@ use sun::*;
 use schtasks::*;
 use settings::*;
 use preview::*;
+use powershell::*;
 
 const HELP: &str = "\
 EasyAlias TUI - manage shell aliases and automations in the terminal

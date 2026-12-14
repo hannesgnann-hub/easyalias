@@ -42,6 +42,7 @@ mod profile;
 mod sync;
 mod update;
 mod terminals;
+mod powershell;
 
 use models::*;
 use paths::*;
@@ -62,6 +63,7 @@ use profile::*;
 use sync::*;
 use update::*;
 use terminals::*;
+use powershell::*;
 
 fn main() {
     // Task Scheduler invokes this same executable to fire a timed automation,
@@ -221,7 +223,9 @@ fn main() {
             import_alias_backup,
             scan_command_file_import,
             dismiss_command_file_import,
-            import_command_files
+            import_command_files,
+            powershell_status,
+            set_powershell_enabled
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyAlias");

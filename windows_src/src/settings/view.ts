@@ -13,6 +13,7 @@ import { state } from "../state";
 import { bindProfileCard, renderProfileCard } from "../profile";
 import { checkForUpdates, renderUpdateCard } from "../update";
 import { bindSyncCard, loadSyncStatus, renderSyncCard, updateSyncSchedule } from "../sync";
+import { bindPowerShellCard, renderPowerShellCard } from "../powershell";
 import type { AccessibilitySetting, AppSettings, HotkeyBehavior, ThemePreference } from "../types";
 
 // Applies a theme choice: immediate visual switch, optimistic local persistence,
@@ -247,6 +248,8 @@ export function renderSettingsView() {
         </div>
       </div>
 
+      ${renderPowerShellCard()}
+
       ${renderUpdateCard()}
 
       ${renderProfileCard()}
@@ -270,6 +273,7 @@ export function renderSettingsView() {
 
   bindProfileCard(appElement);
   bindSyncCard(appElement);
+  bindPowerShellCard(appElement);
 
   appElement.querySelector<HTMLElement>(".settings-shell")?.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-settings-action]");

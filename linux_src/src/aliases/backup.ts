@@ -1,7 +1,7 @@
 // Alias JSON backup export/import.
 
 import { actionLabels } from "../constants";
-import { escapeHtml } from "../html";
+import { escapeHtml, renderImportTrustNote } from "../html";
 import { clearMessages } from "../messages";
 import { invokeCommand, isTauriRuntime, nowIso } from "../platform";
 import { render } from "../render";
@@ -191,7 +191,7 @@ export function renderBackupDialog() {
 
         <p class="import-intro">${isExport
           ? "Choose which aliases to include. The resulting JSON file can be restored with EasyAlias later."
-          : "Choose an EasyAlias JSON backup or drop it below. You can review every alias before anything is changed."}</p>
+          : `Choose an EasyAlias JSON backup or marketplace package, or drop it below. You can review every alias before anything is changed. ${renderImportTrustNote()}`}</p>
         ${state.backupError ? `<p class="modal-error" data-announce="assertive">${escapeHtml(state.backupError)}</p>` : ""}
 
         ${isExport ? "" : `<button class="backup-drop-zone" type="button" data-action="choose-backup-file" ${state.backupBusy ? "disabled" : ""}>

@@ -409,6 +409,8 @@ pub(crate) const HOTKEY_BEHAVIOR_VALUES: [&str; 2] = ["window", "background"];
 
 // Keep the established aliases.zsh path for backwards compatibility. The file
 // contains syntax understood by both zsh and Bash, regardless of its extension.
+// The source line for the default location; kept for tests and reference.
+#[allow(dead_code)]
 pub(crate) const SOURCE_LINE: &str = "source ~/.easyalias/aliases.zsh";
 pub(crate) const APP_ALIAS_NAME: &str = "easya";
 pub(crate) const APP_ALIAS_LINE: &str = "alias easya='open /Applications/EasyAlias.app'";

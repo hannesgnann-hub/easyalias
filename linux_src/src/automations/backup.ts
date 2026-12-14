@@ -1,6 +1,6 @@
 // Automation JSON backup export/import.
 
-import { escapeHtml } from "../html";
+import { escapeHtml, renderImportTrustNote } from "../html";
 import { clearMessages } from "../messages";
 import { invokeCommand, isTauriRuntime, nowIso } from "../platform";
 import { state } from "../state";
@@ -167,6 +167,20 @@ export async function importSelectedBackupAutomations(event: SubmitEvent) {
   renderAutomationsView();
 }
 
+// Imported workflows show every step, so the commands can be read before
+// anything is written. This matters most for marketplace packages.
+function renderImportedSteps(automation: Automation) {
+  return `<span class="import-steps" role="list" aria-label="Steps of ${escapeHtml(automation.name)}">
+    ${automation.steps
+      .map((step) =>
+        step.kind === "wait"
+          ? `<span role="listitem"><code class="import-step-wait">wait ${step.seconds}s</code></span>`
+          : `<span role="listitem"><code>${escapeHtml(step.command)}${step.behavior === "background" ? " &amp;" : ""}</code></span>`
+      )
+      .join("")}
+  </span>`;
+}
+
 export function renderAutomationBackupDialog() {
   if (!state.automationBackupDialogMode) return "";
 
@@ -195,7 +209,7 @@ export function renderAutomationBackupDialog() {
           ${
             isExport
               ? "Choose which automations to include. The versioned JSON backup keeps every path, step, behavior, and favorite state."
-              : "Choose an EasyAlias automation backup or drop it below. You can review every workflow before anything is changed."
+              : `Choose an EasyAlias automation backup or marketplace package, or drop it below. You can review every workflow before anything is changed. ${renderImportTrustNote()}`
           }
         </p>
 
@@ -238,6 +252,7 @@ export function renderAutomationBackupDialog() {
                             <span class="${willReplace ? "backup-conflict" : ""}">${willReplace ? "Replaces existing" : stepLabel}</span>
                           </span>
                           <code>${escapeHtml(automation.path)}</code>
+                          ${isExport ? "" : renderImportedSteps(automation)}
                         </span>
                       </label>`;
                   })

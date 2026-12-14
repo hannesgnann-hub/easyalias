@@ -53,7 +53,16 @@ pub(crate) fn preview_command(action: &str, path: &str, custom_command: &str) ->
         "execute" => path.clone(),
         "compile_gradle" => with_path(&|p| format!("cd {} && ./gradlew build", p)),
         "compile_maven" => with_path(&|p| format!("cd {} && mvn clean package", p)),
-        "custom" => custom_command.trim().to_string(),
+        // Same as the desktop app: with a folder, a subshell runs the command
+        // there and the terminal stays where it was.
+        "custom" => {
+            let command = custom_command.trim();
+            if command.is_empty() || path.is_empty() {
+                command.to_string()
+            } else {
+                format!("(cd {} && {})", path, command)
+            }
+        }
         _ => String::new(),
     }
 }
@@ -241,6 +250,12 @@ mod platform_tests {
         assert_eq!(
             preview_command("custom", "", "  git status  "),
             "git status"
+        );
+        // A folder on a custom command comes from the desktop app and must
+        // survive editing the alias in the TUI.
+        assert_eq!(
+            preview_command("custom", "~/Projects/app", "npm run dev"),
+            "(cd \"$HOME/Projects/app\" && npm run dev)"
         );
         assert_eq!(preview_command("navigate", "  ", ""), "");
         assert_eq!(

@@ -91,6 +91,7 @@ EasyAlias intentionally manages its own files and does not directly rewrite shel
 ```text
 ~\.easyalias\config.json
 ~\.easyalias\bin\
+~\.easyalias\aliases.ps1
 ~\.easyalias\.cmd-import-v1
 ~\.easyalias\import-backup-*\
 ~\.easyalias\trash.json
@@ -136,7 +137,7 @@ Expected output:
 C:\Users\<you>\.easyalias\bin\test1.cmd
 ```
 
-They can also be called from PowerShell as external commands, but folder-changing aliases only persist in `cmd.exe`.
+In PowerShell they work as external commands too. Folder-changing aliases need **Settings → PowerShell** (see [PowerShell](#powershell)).
 
 EasyAlias also creates this helper command if `easya.cmd` does not already conflict with one of your aliases:
 
@@ -158,9 +159,29 @@ The first-start or manually opened dialog lets you select which files EasyAlias 
 
 Imported entries become Custom Commands and are regenerated as `.cmd` files under `~\.easyalias\bin`. Choosing **Skip Import** leaves all existing files untouched and closes only the automatic first-start prompt. The manual import icon remains available, and command names already managed by EasyAlias are excluded from later rescans.
 
+## PowerShell
+
+PowerShell starts a `.cmd` file in a separate `cmd.exe`, so an alias like `cd /d ...` cannot move the PowerShell window to another folder. **Settings → PowerShell → Connected** fixes that:
+
+- EasyAlias keeps `~\.easyalias\aliases.ps1` up to date with one PowerShell function per alias. Go to Folder becomes `Set-Location`, Open becomes `Invoke-Item`, Run and the build actions get native PowerShell commands. Custom Commands call their `.cmd` file, so commands written for `cmd.exe` keep working unchanged.
+- One line is added to the profile of every installed PowerShell (`Documents\WindowsPowerShell\profile.ps1` and, with PowerShell 7, `Documents\PowerShell\profile.ps1`; a Documents folder in OneDrive is found too):
+
+  ```powershell
+  if (Test-Path "$HOME\.easyalias\aliases.ps1") { . "$HOME\.easyalias\aliases.ps1" } # EasyAlias
+  ```
+
+- Built-in PowerShell aliases with the same name as one of yours, such as `gp` or `gc`, are removed in that session, so your alias wins like it does in `cmd.exe`.
+- **Off** removes the line again and leaves the rest of the profile untouched.
+
+Windows PowerShell does not run profile scripts while its execution policy is `Restricted` (the Windows default). Settings shows this and the command to allow scripts you created yourself:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
 ## How It Works
 
-EasyAlias does not create PowerShell aliases on Windows. It creates normal command files:
+For `cmd.exe`, EasyAlias creates normal command files:
 
 ```cmd
 @echo off
@@ -173,7 +194,7 @@ This means:
 
 - aliases work naturally in `cmd.exe`
 - new aliases are available in new terminal windows
-- the app does not need to edit PowerShell profiles
+- PowerShell profiles are only touched when you connect PowerShell in Settings
 - each command can be inspected or debugged with `type`
 
 Example:
@@ -206,7 +227,7 @@ where test1
 
 If `where test1` finds nothing, start EasyAlias once so it can regenerate `.cmd` files and ensure the PATH entry exists.
 
-If you run a folder-changing alias from PowerShell, the child `cmd.exe` process can change its own directory, but PowerShell's parent location will not change. Use `cmd.exe` for folder-jump aliases.
+If a folder-changing alias does nothing in PowerShell, connect PowerShell in **Settings → PowerShell** and open a new PowerShell window. If aliases still do not exist there, check the execution policy with `Get-ExecutionPolicy`.
 
 **Guide:** On the very first start, after the question about importing existing aliases, EasyAlias opens its short built-in guide once. People updating from an older version, who already have aliases or automations, don't see it. It stays available from the graduation-cap button in the header.
 
@@ -377,6 +398,7 @@ The gear icon at the right of the header opens Settings:
 | Automation shortcuts | Show run window / Run in background | Show run window |
 | Start at login | On / Off | Off |
 | Alias suggestions | On / Off | On |
+| PowerShell | Connected / Off | Off |
 | Sync | On / Off, plus server address and login | Off |
 
 Values persist in `~\.easyalias\settings.json` and are mirrored to `localStorage` so the theme applies before the backend responds.

@@ -205,6 +205,12 @@ mod platform_tests {
             preview_command("custom", "", "  git status  "),
             "git status"
         );
+        // A folder on a custom command comes from the desktop app and must
+        // survive editing the alias in the TUI.
+        assert_eq!(
+            preview_command("custom", "~/Projects/app", "npm run dev"),
+            "pushd \"%USERPROFILE%\\Projects\\app\" && (npm run dev & popd)"
+        );
         assert_eq!(
             preview_command("open", "C:\\100%\\\"x\"", ""),
             "start \"\" \"C:\\100%%\\\"\"x\"\"\""

@@ -12,7 +12,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager,
 };
@@ -57,6 +57,17 @@ use sync::*;
 use update::*;
 use terminals::*;
 
+fn install_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let menu = Menu::default(app)?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|item| item.as_submenu().cloned()) {
+        let settings = MenuItem::with_id(app, "open-settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+        app_menu.insert(&settings, 2)?;
+        app_menu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
+    }
+    app.set_menu(menu)?;
+    Ok(())
+}
+
 fn main() {
     // launchd invokes this same executable to fire a timed automation, with
     // no window and no Tauri runtime - handle that before anything else
@@ -99,6 +110,13 @@ fn main() {
                 .build(),
         )
         .manage(AutomationSessions::default())
+        // App menu: EasyAlias → Settings… (Cmd+,).
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == "open-settings" {
+                show_main_window(app);
+                let _ = app.emit("open-settings", ());
+            }
+        })
         .on_window_event(|window, event| {
             // Closing the window only hides it - EasyAlias keeps running in the
             // menu-bar tray so global hotkeys stay active. "Quit EasyAlias"
@@ -114,6 +132,13 @@ fn main() {
             // Bring every saved automation hotkey live, even when the window
             // starts hidden - the shortcuts must work without focusing the app.
             register_all_automation_hotkeys(handle);
+
+            // The standard macOS app menu (About, Services, Hide, Quit, plus the
+            // Edit menu that copy and paste in text fields rely on) with
+            // "Settings…" in its usual place right after About.
+            if cfg!(target_os = "macos") {
+                install_app_menu(handle)?;
+            }
 
             // Menu-bar tray so the app is reachable while its window is hidden.
             let show_item =

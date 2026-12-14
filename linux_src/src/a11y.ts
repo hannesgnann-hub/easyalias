@@ -60,7 +60,6 @@ const DIALOG_CLOSE =
 const POPOVER_TOGGLES =
   '[data-automation-action="toggle-group-picker"][aria-expanded="true"], ' +
   '[data-automation-action="toggle-hotkey-picker"][aria-expanded="true"], ' +
-  '[data-automation-action="toggle-editor-group-picker"][aria-expanded="true"], ' +
   '[data-automation-action="toggle-terminal-picker"][aria-expanded="true"]';
 
 let lastDialogKey: string | null = null;

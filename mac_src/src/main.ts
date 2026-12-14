@@ -3,7 +3,7 @@ import { inspectBackupFile } from "./aliases/backup";
 import { inspectAutomationBackupFile } from "./automations/backup";
 import { runAutomation } from "./automations/run";
 import { renderAutomationsView } from "./automations/view";
-import { closeAllAutomationCardPopovers } from "./navigation";
+import { closeAllAutomationCardPopovers, openSettingsView } from "./navigation";
 import { loadState } from "./persistence";
 import { isTauriRuntime } from "./platform";
 import { applyTheme } from "./preferences";
@@ -97,8 +97,23 @@ async function bindAutomationHotkeyEvents() {
   }
 }
 
+// EasyAlias → Settings… (Cmd+,) in the macOS app menu.
+async function bindAppMenuEvents() {
+  if (!isTauriRuntime()) return;
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    await listen("open-settings", () => {
+      if (state.currentView !== "settings") openSettingsView();
+    });
+  } catch (menuEventError) {
+    console.warn("App menu events could not be initialized", menuEventError);
+  }
+}
+
 // Initial app boot.
 void bindNativeBackupDrop();
+
+void bindAppMenuEvents();
 
 void bindAutomationHotkeyEvents();
 
