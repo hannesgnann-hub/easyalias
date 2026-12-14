@@ -8,13 +8,13 @@ const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/hannesgnann-hub/e
 const RELEASES_PAGE: &str = "https://github.com/hannesgnann-hub/easyalias/releases/latest";
 const UPDATE_PLATFORM: &str = "windows";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GithubAsset {
     pub(crate) name: String,
     pub(crate) browser_download_url: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GithubRelease {
     pub(crate) tag_name: String,
     pub(crate) html_url: String,
@@ -106,12 +106,27 @@ pub(crate) fn pick_asset<'a>(assets: &'a [GithubAsset], platform: &str, arch: &s
     }
 }
 
+// The release workflow attaches the files a few minutes after a release is
+// published. Until a file for this system is there, there is nothing to
+// update to yet.
+pub(crate) fn has_files_for(assets: &[GithubAsset], platform: &str, arch: &str) -> bool {
+    match platform {
+        "linux" => ["deb", "rpm", "appimage"]
+            .iter()
+            .any(|kind| pick_asset(assets, platform, arch, kind).is_some()),
+        _ => pick_asset(assets, platform, arch, "").is_some(),
+    }
+}
+
 pub(crate) fn update_info_from(release: &GithubRelease, current: &str, platform: &str, arch: &str, linux_kind: &str) -> UpdateInfo {
     let asset = pick_asset(&release.assets, platform, arch, linux_kind);
     UpdateInfo {
         current_version: current.to_string(),
         latest_version: release.tag_name.trim_start_matches(['v', 'V']).to_string(),
-        available: !release.draft && !release.prerelease && is_newer(&release.tag_name, current),
+        available: !release.draft
+            && !release.prerelease
+            && is_newer(&release.tag_name, current)
+            && has_files_for(&release.assets, platform, arch),
         release_url: release.html_url.clone(),
         download_url: asset
             .map(|asset| asset.browser_download_url.clone())

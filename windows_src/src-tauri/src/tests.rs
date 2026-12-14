@@ -1353,7 +1353,15 @@ fn update_check_compares_versions_and_picks_the_right_download() {
     assert!(info.available);
     assert_eq!(info.latest_version, "1.3.0");
     assert_eq!(info.download_url, release.html_url);
-    assert!(!update_info_from(&GithubRelease { prerelease: true, ..release }, "1.2.0", "macos", "aarch64", "").available);
+    assert!(!update_info_from(&GithubRelease { prerelease: true, ..release.clone() }, "1.2.0", "macos", "aarch64", "").available);
+    // Right after publishing, the workflow is still building: no update yet.
+    let building = GithubRelease { assets: Vec::new(), ..release.clone() };
+    assert!(!update_info_from(&building, "1.2.0", "macos", "aarch64", "").available);
+    // Only the Linux files are done: Linux sees the update, the Mac waits.
+    let linux_only = GithubRelease { assets: vec![asset("Linux_EasyAlias_1.3.0_amd64.deb")], ..release };
+    assert!(update_info_from(&linux_only, "1.2.0", "linux", "x86_64", "rpm").available);
+    assert!(!update_info_from(&linux_only, "1.2.0", "linux", "aarch64", "deb").available);
+    assert!(!update_info_from(&linux_only, "1.2.0", "windows", "x86_64", "").available);
 }
 
 // ----- PowerShell -------------------------------------------------------------
