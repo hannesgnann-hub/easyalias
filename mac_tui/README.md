@@ -62,7 +62,7 @@ Not included, because they only make sense for a windowed app: global hotkeys, t
 | `~/.easyalias/sun-location.json` | yes |
 | `~/.easyalias/tui-settings.json` | no (theme and suggestions of the TUI only) |
 
-The TUI adds `source ~/.easyalias/aliases.zsh` to your shell files once, just like the app. It does not add the app's `easya` launcher alias.
+The TUI adds `source ~/.easyalias/aliases.zsh` to your shell files once, just like the app. If you moved the alias file in the desktop app (Settings → Alias file), the TUI writes to that file and adds its source line instead. It does not add the app's `easya` launcher alias.
 
 Schedules are registered with launchd under the same labels the desktop app uses, so an automation has one schedule no matter which program saved it. When the TUI runs from Homebrew, it registers the stable `bin/` path rather than the versioned Cellar path, so schedules keep working after `brew upgrade`.
 

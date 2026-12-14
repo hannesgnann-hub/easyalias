@@ -3147,3 +3147,21 @@ h1[tabindex="-1"]:focus,
 .update-card code {
   font-size: 0.82rem;
 }
+
+/* ----- alias file location (Settings) ----- */
+.alias-file-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.alias-file-form input {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.alias-file-card code {
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}

@@ -208,6 +208,8 @@ If `where test1` finds nothing, start EasyAlias once so it can regenerate `.cmd`
 
 If you run a folder-changing alias from PowerShell, the child `cmd.exe` process can change its own directory, but PowerShell's parent location will not change. Use `cmd.exe` for folder-jump aliases.
 
+**Guide:** On the very first start, after the question about importing existing aliases, EasyAlias opens its short built-in guide once. People updating from an older version, who already have aliases or automations, don't see it. It stays available from the graduation-cap button in the header.
+
 ## Development
 
 | Command | Effect |

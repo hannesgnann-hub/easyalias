@@ -362,6 +362,13 @@ pub(crate) struct AppSettings {
     // Look for a new GitHub release at startup and twice a day.
     #[serde(default = "default_true")]
     pub(crate) check_updates: bool,
+    // Where the generated alias file lives ("" = ~/.easyalias). Changed only
+    // through Settings → Alias file, which also rewires the shell.
+    #[serde(default)]
+    pub(crate) alias_file: String,
+    // The user's dotfiles already source that file; EasyAlias adds no line.
+    #[serde(default)]
+    pub(crate) alias_file_sourced_elsewhere: bool,
 }
 
 pub(crate) fn default_theme() -> String {
@@ -384,6 +391,8 @@ pub(crate) fn default_app_settings() -> AppSettings {
         confirm_deletes: false,
         sync_enabled: false,
         check_updates: true,
+        alias_file: String::new(),
+        alias_file_sourced_elsewhere: false,
     }
 }
 
@@ -410,6 +419,8 @@ pub(crate) fn default_command_behavior() -> String {
 
 // EasyAlias owns ~/.easyalias/aliases.sh and adds only these small integration
 // lines to the active shell's startup file.
+// The source line for the default location; kept for tests and reference.
+#[allow(dead_code)]
 pub(crate) const SOURCE_LINE: &str = "source ~/.easyalias/aliases.sh";
 pub(crate) const APP_ALIAS_NAME: &str = "easya";
 pub(crate) const APP_ALIAS_LINE: &str = "alias easya='setsid -f easyalias >/dev/null 2>&1'";

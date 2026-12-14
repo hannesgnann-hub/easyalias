@@ -84,7 +84,7 @@ While the TUI is open it syncs after every change, at start, as soon as another 
 | `~/.easyalias/sync.json` | yes (sync server address and device token, readable only by you) |
 | `~/.easyalias/tui-settings.json` | no (theme and suggestions of the TUI only) |
 
-The TUI adds `source ~/.easyalias/aliases.sh` to the startup file of your login shell once (bash → `~/.bashrc`, zsh → `~/.zshrc`), just like the app. It does not add the app's `easya` launcher alias. Automations run in that same shell.
+The TUI adds `source ~/.easyalias/aliases.sh` to the startup file of your login shell once (bash → `~/.bashrc`, zsh → `~/.zshrc`), just like the app. If you moved the alias file in the desktop app (Settings → Alias file), the TUI writes to that file and adds its source line instead. It does not add the app's `easya` launcher alias. Automations run in that same shell.
 
 Schedules are systemd user timers in `~/.config/systemd/user`, under the same unit names the desktop app uses, so an automation has one schedule no matter which program saved it. They need a systemd user session; to let them run while you are logged out, enable lingering once with `loginctl enable-linger`. When the TUI runs from Homebrew, it registers the stable `bin/` path rather than the versioned Cellar path, so schedules keep working after `brew upgrade`.
 

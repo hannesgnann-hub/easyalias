@@ -166,6 +166,39 @@ export const TUTORIALS: Record<TutorialTopic, TutorialContent> = {
 
 export const TUTORIAL_ORDER: TutorialTopic[] = ["aliases", "automations", "support"];
 
+const firstRunTutorialStorageKey = "easyalias-tutorial-v1-seen";
+
+function firstRunTutorialSeen() {
+  try {
+    return localStorage.getItem(firstRunTutorialStorageKey) === "1";
+  } catch {
+    // Without storage the guide could come back on every start; treat it as seen.
+    return true;
+  }
+}
+
+function markFirstRunTutorialSeen() {
+  try {
+    localStorage.setItem(firstRunTutorialStorageKey, "1");
+  } catch {
+    // Nothing to remember it in; the header button still opens the guide.
+  }
+}
+
+// Opens the guide once for new users. The first-start import question comes
+// first; the guide follows once it is answered. atStartup: called while the
+// app loads, where someone who already has aliases or automations is updating
+// from an older version and does not need it.
+export function openFirstRunTutorialIfNeeded(atStartup = false) {
+  if (firstRunTutorialSeen() || state.appState.importCandidates.length) return;
+  markFirstRunTutorialSeen();
+  if (atStartup && (state.appState.aliases.length > 0 || state.automations.length > 0)) return;
+
+  state.tutorialOpen = true;
+  state.tutorialTopic = null;
+  state.tutorialStep = 0;
+}
+
 export function openTutorial() {
   clearMessages();
   state.tutorialOpen = true;

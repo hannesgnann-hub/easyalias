@@ -5,6 +5,7 @@ import { clearMessages } from "../messages";
 import { invokeCommand, nowIso } from "../platform";
 import { render } from "../render";
 import { state } from "../state";
+import { openFirstRunTutorialIfNeeded } from "../tutorial";
 import type { AppState, ImportResult } from "../types";
 
 // The header import button requests a fresh backend scan even after the
@@ -55,6 +56,7 @@ export async function dismissShellImport() {
     state.selectedImportIds.clear();
     state.manualImportOpen = false;
     state.notice = `Existing aliases were left unchanged in ${state.appState.shellConfigFile}.`;
+    openFirstRunTutorialIfNeeded();
   } catch (dismissError) {
     state.importError = String(dismissError);
   }
@@ -88,6 +90,7 @@ export async function importSelectedShellAliases(event: SubmitEvent) {
     state.selectedImportIds.clear();
     state.manualImportOpen = false;
     state.notice = `${result.importedCount} aliases imported. Backup: ${result.backupFile}`;
+    openFirstRunTutorialIfNeeded();
   } catch (importFailure) {
     state.importError = String(importFailure);
   }

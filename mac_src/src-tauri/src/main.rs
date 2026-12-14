@@ -32,6 +32,7 @@ mod launchd;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod alias_location;
 mod profile;
 mod sync;
 mod update;
@@ -50,6 +51,7 @@ use launchd::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use alias_location::*;
 use profile::*;
 use sync::*;
 use update::*;
@@ -183,6 +185,7 @@ fn main() {
             run_session_command,
             stop_automation_session,
             list_terminal_apps,
+            set_alias_file_location,
             export_profile,
             inspect_profile,
             import_profile,

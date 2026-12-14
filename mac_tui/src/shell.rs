@@ -176,8 +176,8 @@ pub(crate) fn shell_source_present(setup: &ShellSetup) -> bool {
     setup.config_files.iter().all(|path| {
         fs::read_to_string(path)
             .ok()
-            .map(|content| content.lines().any(|line| line.trim() == SOURCE_LINE))
-            .unwrap_or(false)
+            .map(|content| has_source_line(&content))
+            .unwrap_or_else(alias_file_sourced_elsewhere)
     })
 }
 
@@ -189,6 +189,10 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
         .map_err(|error| format!("{} could not be created: {}", directory.display(), error))?;
 
     let aliases_path = aliases_file()?;
+    if let Some(parent) = aliases_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("{} could not be created: {}", parent.display(), error))?;
+    }
     if !aliases_path.exists() {
         fs::write(&aliases_path, render_aliases(&[])?).map_err(|error| {
             format!("{} could not be created: {}", aliases_path.display(), error)
@@ -201,7 +205,7 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
 pub(crate) fn ensure_shell_file(path: &Path) -> Result<(), String> {
     let content = read_text_or_empty(&path)?;
 
-    if content.lines().any(|line| line.trim() == SOURCE_LINE) {
+    if has_source_line(&content) {
         return Ok(());
     }
 
@@ -210,7 +214,7 @@ pub(crate) fn ensure_shell_file(path: &Path) -> Result<(), String> {
         next_content.push('\n');
     }
     next_content.push_str("\n# EasyAlias aliases\n");
-    next_content.push_str(SOURCE_LINE);
+    next_content.push_str(&source_line()?);
     next_content.push('\n');
 
     fs::write(&path, next_content)

@@ -268,6 +268,9 @@ pub(crate) fn import_profile_inner(
         if let Some(mut settings) = profile.settings {
             let current = load_app_settings()?;
             settings.autostart = current.autostart;
+            // Paths are per computer: keep where this one keeps its alias file.
+            settings.alias_file = current.alias_file.clone();
+            settings.alias_file_sourced_elsewhere = current.alias_file_sourced_elsewhere;
             settings.sync_enabled = current.sync_enabled;
             validate_app_settings(&settings)?;
             write_app_settings(&settings)?;

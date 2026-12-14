@@ -10,6 +10,7 @@ import { invokeCommand, isTauriRuntime, openExternalLink } from "../platform";
 import { applyAccessibilityPreferences, applyTheme, persistStoredSettings } from "../preferences";
 import { render } from "../render";
 import { state } from "../state";
+import { bindAliasFileCard, renderAliasFileCard } from "../aliasLocation";
 import { bindProfileCard, renderProfileCard } from "../profile";
 import { checkForUpdates, renderUpdateCard } from "../update";
 import { bindSyncCard, loadSyncStatus, renderSyncCard, updateSyncSchedule } from "../sync";
@@ -249,6 +250,8 @@ export function renderSettingsView() {
 
       ${renderUpdateCard()}
 
+      ${renderAliasFileCard()}
+
       ${renderProfileCard()}
 
       ${renderSyncCard()}
@@ -268,6 +271,7 @@ export function renderSettingsView() {
     link.addEventListener("click", openExternalLink);
   });
 
+  bindAliasFileCard(appElement);
   bindProfileCard(appElement);
   bindSyncCard(appElement);
 

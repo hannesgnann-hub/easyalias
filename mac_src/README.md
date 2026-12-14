@@ -72,6 +72,8 @@ npm run tauri dev
 
 In this mode, EasyAlias writes real files under `~/.easyalias/`.
 
+**Guide:** On the very first start, after the question about importing existing aliases, EasyAlias opens its short built-in guide once. People updating from an older version, who already have aliases or automations, don't see it. It stays available from the graduation-cap button in the header.
+
 ## Requirements
 
 VS Code is enough as an editor. For the Tauri app, you need:
@@ -130,6 +132,8 @@ It also creates this shortcut if `easya` does not already exist:
 ```zsh
 alias easya='open /Applications/EasyAlias.app'
 ```
+
+**Alias file location:** Settings → **Alias file** moves the generated file out of `~/.easyalias`, for example to `~/.config/zsh/aliases/easyalias.zsh` in a dotfiles repository. EasyAlias writes the file at the new place, points its source line in `~/.zshrc`, `~/.bash_profile` and `~/.bashrc` there and removes the old generated file. If your dotfiles already load that file (a simple `source` / `.` line, followed like the alias import does), EasyAlias removes its own source line instead of adding a second one. It only takes a file it created or an empty one, never a startup file or a file you wrote, and rewrites it on every change. The choice is stored as `aliasFile` in `~/.easyalias/settings.json`, so the TUI writes to the same file. **Use default** moves it back.
 
 After installing the app to `/Applications`, you can open it from the terminal:
 

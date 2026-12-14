@@ -370,6 +370,13 @@ pub(crate) struct AppSettings {
     // Look for a new GitHub release at startup and twice a day.
     #[serde(default = "default_true")]
     pub(crate) check_updates: bool,
+    // Where the generated alias file lives ("" = ~/.easyalias). Changed only
+    // through Settings → Alias file, which also rewires the shell.
+    #[serde(default)]
+    pub(crate) alias_file: String,
+    // The user's dotfiles already source that file; EasyAlias adds no line.
+    #[serde(default)]
+    pub(crate) alias_file_sourced_elsewhere: bool,
 }
 
 pub(crate) fn default_theme() -> String {
@@ -392,6 +399,8 @@ pub(crate) fn default_app_settings() -> AppSettings {
         confirm_deletes: false,
         sync_enabled: false,
         check_updates: true,
+        alias_file: String::new(),
+        alias_file_sourced_elsewhere: false,
     }
 }
 

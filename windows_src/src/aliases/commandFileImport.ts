@@ -4,6 +4,7 @@ import { clearMessages } from "../messages";
 import { invokeCommand, nowIso } from "../platform";
 import { render } from "../render";
 import { state } from "../state";
+import { openFirstRunTutorialIfNeeded } from "../tutorial";
 import type { AppState, ImportResult } from "../types";
 
 // Rescan legacy .cmd/.bat aliases even after the first-start prompt was handled.
@@ -42,6 +43,7 @@ export async function dismissCommandFileImport() {
     state.selectedImportIds.clear();
     state.manualImportOpen = false;
     state.notice = "Existing command files were left unchanged.";
+    openFirstRunTutorialIfNeeded();
   } catch (dismissError) {
     state.importError = String(dismissError);
   }
@@ -73,6 +75,7 @@ export async function importSelectedCommandFiles(event: SubmitEvent) {
     state.selectedImportIds.clear();
     state.manualImportOpen = false;
     state.notice = `${result.importedCount} command files imported. Backup: ${result.backupDir}`;
+    openFirstRunTutorialIfNeeded();
     if (result.warning) state.error = result.warning;
   } catch (importFailure) {
     state.importError = String(importFailure);

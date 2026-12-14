@@ -108,7 +108,12 @@ pub(crate) fn load_settings(app: tauri::AppHandle) -> Result<AppSettings, String
 }
 
 #[tauri::command]
-pub(crate) fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
+pub(crate) fn save_settings(app: tauri::AppHandle, mut settings: AppSettings) -> Result<AppSettings, String> {
+    // The alias file location only changes through set_alias_file_location,
+    // which also rewires the shell startup files.
+    let current = load_app_settings()?;
+    settings.alias_file = current.alias_file;
+    settings.alias_file_sourced_elsewhere = current.alias_file_sourced_elsewhere;
     validate_app_settings(&settings)?;
     write_app_settings(&settings)?;
     apply_autostart(&app, settings.autostart);

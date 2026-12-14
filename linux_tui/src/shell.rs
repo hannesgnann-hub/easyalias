@@ -147,8 +147,8 @@ pub(crate) fn next_shell_backup_file(setup: &ShellSetup) -> Result<PathBuf, Stri
 pub(crate) fn shell_source_present(setup: &ShellSetup) -> bool {
     fs::read_to_string(&setup.config_file)
         .ok()
-        .map(|content| content.lines().any(|line| line.trim() == SOURCE_LINE))
-        .unwrap_or(false)
+        .map(|content| has_source_line(&content))
+        .unwrap_or_else(alias_file_sourced_elsewhere)
 }
 
 // First-run setup creates both the private app directory and an empty alias
@@ -159,6 +159,10 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
         .map_err(|error| format!("{} could not be created: {}", directory.display(), error))?;
 
     let aliases_path = aliases_file()?;
+    if let Some(parent) = aliases_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("{} could not be created: {}", parent.display(), error))?;
+    }
     if !aliases_path.exists() {
         fs::write(&aliases_path, render_aliases(&[])?).map_err(|error| {
             format!("{} could not be created: {}", aliases_path.display(), error)
@@ -173,7 +177,7 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
 pub(crate) fn ensure_shell_source(setup: &ShellSetup) -> Result<(), String> {
     let content = read_text_or_empty(&setup.config_file)?;
 
-    if content.lines().any(|line| line.trim() == SOURCE_LINE) {
+    if has_source_line(&content) {
         return Ok(());
     }
 
@@ -182,7 +186,7 @@ pub(crate) fn ensure_shell_source(setup: &ShellSetup) -> Result<(), String> {
         next_content.push('\n');
     }
     next_content.push_str("\n# EasyAlias aliases\n");
-    next_content.push_str(SOURCE_LINE);
+    next_content.push_str(&source_line()?);
     next_content.push('\n');
 
     fs::write(&setup.config_file, next_content)

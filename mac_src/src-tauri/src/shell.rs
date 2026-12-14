@@ -120,7 +120,7 @@ const MAX_SOURCED_CONFIG_DEPTH: usize = 12;
 
 // Parse only a simple `source file` / `. file` line. This deliberately never
 // invokes a shell: dynamic expressions, globs and substitutions are ignored.
-fn sourced_file_path(line: &str, including_file: &Path, home: &Path) -> Option<PathBuf> {
+pub(crate) fn sourced_file_path(line: &str, including_file: &Path, home: &Path) -> Option<PathBuf> {
     let trimmed = line.trim_start();
     if trimmed.starts_with('#') {
         return None;
@@ -160,7 +160,7 @@ fn sourced_file_path(line: &str, including_file: &Path, home: &Path) -> Option<P
     canonical.starts_with(home).then_some(canonical)
 }
 
-fn collect_sourced_config_files(
+pub(crate) fn collect_sourced_config_files(
     path: &Path,
     home: &Path,
     aliases: &Path,
@@ -268,8 +268,8 @@ pub(crate) fn shell_source_present(setup: &ShellSetup) -> bool {
     setup.config_files.iter().all(|path| {
         fs::read_to_string(path)
             .ok()
-            .map(|content| content.lines().any(|line| line.trim() == SOURCE_LINE))
-            .unwrap_or(false)
+            .map(|content| startup_file_loads_aliases(path, &content))
+            .unwrap_or_else(alias_file_sourced_elsewhere)
     })
 }
 
@@ -281,6 +281,10 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
         .map_err(|error| format!("{} could not be created: {}", directory.display(), error))?;
 
     let aliases_path = aliases_file()?;
+    if let Some(parent) = aliases_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("{} could not be created: {}", parent.display(), error))?;
+    }
     if !aliases_path.exists() {
         fs::write(&aliases_path, render_aliases(&[])?).map_err(|error| {
             format!("{} could not be created: {}", aliases_path.display(), error)
@@ -293,7 +297,7 @@ pub(crate) fn ensure_app_files() -> Result<(), String> {
 pub(crate) fn ensure_shell_file(path: &Path) -> Result<(), String> {
     let content = read_text_or_empty(&path)?;
 
-    let source_present = content.lines().any(|line| line.trim() == SOURCE_LINE);
+    let source_present = startup_file_loads_aliases(path, &content);
     let app_alias_present = content.lines().any(|line| {
         line.trim_start()
             .starts_with(&format!("alias {}=", APP_ALIAS_NAME))
@@ -310,7 +314,7 @@ pub(crate) fn ensure_shell_file(path: &Path) -> Result<(), String> {
 
     if !source_present {
         next_content.push_str("\n# EasyAlias aliases\n");
-        next_content.push_str(SOURCE_LINE);
+        next_content.push_str(&source_line()?);
         next_content.push('\n');
     }
 

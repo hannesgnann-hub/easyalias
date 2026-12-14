@@ -661,3 +661,40 @@ fn keeps_the_sync_choice_of_the_desktop_app() {
     let saved = serde_json::to_value(&automation).unwrap();
     assert_eq!(saved["global"].as_bool(), Some(true));
 }
+
+// The desktop app can move the generated alias file (Settings → Alias file);
+// the TUI must write to the same place and point the shell there.
+#[test]
+fn uses_the_alias_file_location_chosen_in_the_desktop_app() {
+    let _lock = HOME_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let home = TemporaryHome::create();
+    fs::create_dir_all(home.path.join(".easyalias")).unwrap();
+    fs::write(
+        home.path.join(".easyalias/settings.json"),
+        r#"{"theme":"system","aliasFile":"~/.config/shell/easyalias.sh","aliasFileSourcedElsewhere":false}"#,
+    )
+    .unwrap();
+    ensure_app_files().unwrap();
+    write_alias_files(&[test_alias("a1", "gs", "git status")]).unwrap();
+    let custom = home.path.join(".config/shell/easyalias.sh");
+    assert!(fs::read_to_string(&custom).unwrap().contains("alias gs="));
+    let setup = shell_setup().unwrap();
+    ensure_shell_source(&setup).unwrap();
+    assert!(shell_source_present(&setup));
+    let state = load_aliases().unwrap();
+    assert_eq!(state.aliases_file, "~/.config/shell/easyalias.sh");
+    assert_eq!(state.source_line, "source ~/.config/shell/easyalias.sh");
+
+    // Sourced by the user's dotfiles: the TUI adds no line of its own.
+    let rc = home.path.join(".zshrc");
+    let before = fs::read_to_string(&rc).unwrap_or_default();
+    fs::write(
+        home.path.join(".easyalias/settings.json"),
+        r#"{"aliasFile":"~/.config/shell/easyalias.sh","aliasFileSourcedElsewhere":true}"#,
+    )
+    .unwrap();
+    fs::write(&rc, "").unwrap();
+    ensure_shell_source(&setup).unwrap();
+    assert!(!fs::read_to_string(&rc).unwrap().contains("easyalias.sh"));
+    let _ = before;
+}

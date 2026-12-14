@@ -74,8 +74,8 @@ pub(crate) fn empty_app_state() -> AppState {
     AppState {
         aliases: Vec::new(),
         config_file: "~/.easyalias/config.json".to_string(),
-        aliases_file: "~/.easyalias/aliases.sh".to_string(),
-        source_line: SOURCE_LINE.to_string(),
+        aliases_file: aliases_file().and_then(display_home_path).unwrap_or_else(|_| "~/.easyalias/aliases.sh".to_string()),
+        source_line: source_line().unwrap_or_else(|_| SOURCE_LINE.to_string()),
         shell_name: "bash".to_string(),
         shell_config_file: "~/.bashrc".to_string(),
         shell_source_present: false,

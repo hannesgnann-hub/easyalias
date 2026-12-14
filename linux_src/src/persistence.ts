@@ -13,6 +13,7 @@ import {
 import { render } from "./render";
 import { state } from "./state";
 import { loadSyncStatus } from "./sync";
+import { openFirstRunTutorialIfNeeded } from "./tutorial";
 import { startUpdateChecks } from "./update";
 import type {
   AppSettings,
@@ -75,6 +76,7 @@ export async function loadState() {
         state.error = `Settings could not be loaded: ${String(settingsLoadError)}`;
       }
       state.selectedImportIds = new Set(state.appState.importCandidates.map((candidate) => candidate.id));
+      openFirstRunTutorialIfNeeded(true);
       render();
       return;
     } catch (loadError) {
@@ -141,6 +143,7 @@ export async function loadState() {
   applyTheme(state.appSettings.theme);
   applyAccessibilityPreferences(state.appSettings);
 
+  openFirstRunTutorialIfNeeded(true);
   render();
 }
 

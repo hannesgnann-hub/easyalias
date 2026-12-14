@@ -132,7 +132,7 @@ pub(crate) fn app_state(
         aliases,
         config_file: display_home_path(config_file()?)?,
         aliases_file: display_home_path(aliases_file()?)?,
-        source_line: SOURCE_LINE.to_string(),
+        source_line: source_line()?,
         shell_name: setup.name.clone(),
         shell_config_file: shell_config_file_display(setup)?,
         shell_source_present: shell_source_present(setup),
