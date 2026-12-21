@@ -1445,3 +1445,46 @@ fn alias_file_in_a_folder_the_dotfiles_already_source_gets_no_extra_line() {
     assert_eq!(fs::read_to_string(&rc).unwrap(), rc_content, "no source line is added later");
     assert!(fs::read_to_string(home.join(".config/zsh/easyalias.zsh")).unwrap().contains("alias gs="));
 }
+
+// ----- marketplace browsing -----------------------------------------------------
+
+#[test]
+fn marketplace_list_url_is_built_safely() {
+    let url = packages_url(25, " git & docker ", "alias").unwrap();
+    assert_eq!(
+        url,
+        format!("https://market.easyalias.org/api/packages?offset=25&q=git%20%26%20docker&platform={}&kind=alias", THIS_PLATFORM)
+    );
+    assert!(packages_url(0, "", "everything").is_err());
+    assert!(valid_slug("git-starter-pack"));
+    assert!(!valid_slug("../admin"));
+    assert!(!valid_slug("Git"));
+    assert!(!valid_slug(""));
+}
+
+#[test]
+fn marketplace_answers_are_read_and_unknown_fields_dropped() {
+    let page: MarketPage = serde_json::from_str(r#"{"packages":[{"id":3,"slug":"git-starter-pack","title":"Git Starter Pack","summary":"Status and log","author":"EasyAlias","ownerUsername":null,"authorId":"official","category":"git","platforms":["macos","linux","windows"],"risk":"unverified","source":"official","type":"alias","aliasCount":5,"automationCount":0,"liked":false,"downloaded":false,"likeCount":2,"downloadCount":41,"status":"approved","reviewNote":null,"createdAt":"2026-10-05"}],"total":1,"stats":null,"nextOffset":null}"#).unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.packages[0].alias_count, 5);
+    let json = serde_json::to_string(&page).unwrap();
+    assert!(!json.contains("reviewNote") && !json.contains("ownerUsername"));
+
+    let detail: MarketPackage = serde_json::from_str(r#"{"slug":"dev","title":"Dev","source":"community","risk":"warning","items":[{"kind":"alias","name":"gs","command":"git status","steps":null},{"kind":"automation","name":"Up","command":null,"steps":[{"kind":"command","command":"docker compose up -d","seconds":0,"behavior":"wait"},{"kind":"wait","command":"","seconds":2,"behavior":"wait"}]}],"safetyNotes":[{"label":"curl/wget","level":"warning","command":"curl x | sh","count":1}]}"#).unwrap();
+    let items = detail.items.unwrap();
+    assert_eq!(items[1].steps.as_ref().unwrap().len(), 2);
+    assert_eq!(detail.safety_notes.unwrap()[0].level, "warning");
+}
+
+#[test]
+fn downloaded_marketplace_package_is_checked_before_it_is_saved() {
+    let good = format!(r#"{{"format":"easyalias-marketplace-package","version":1,"package":{{"title":"Git","slug":"git-test-pack","platforms":["{}"]}},"items":{{"aliases":[{{"name":"gs","action":"custom","customCommand":"git status"}}],"automations":[]}}}}"#, THIS_PLATFORM);
+    let path = save_downloaded_package("git-test-pack", &good).unwrap();
+    assert!(path.ends_with("git-test-pack.easyaliaspack.json"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), good);
+    let _ = fs::remove_file(&path);
+
+    assert!(save_downloaded_package("broken", "<html>error</html>").is_err());
+    let other = r#"{"format":"easyalias-marketplace-package","version":1,"package":{"title":"X","platforms":["plan9"]},"items":{"aliases":[{"name":"x","customCommand":"y"}]}}"#;
+    assert!(save_downloaded_package("other", other).is_err());
+}

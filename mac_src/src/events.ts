@@ -36,6 +36,7 @@ import {
 } from "./aliases/trash";
 import { dismissMessage } from "./messages";
 import { openAutomationsView, openSettingsView } from "./navigation";
+import { openMarketplaceView } from "./marketplace";
 import { openExternalLink, openPathPicker } from "./platform";
 import { render } from "./render";
 import { state } from "./state";
@@ -167,6 +168,7 @@ export function bindEvents() {
 
       if (action === "open-automations") openAutomationsView();
       if (action === "open-settings") openSettingsView();
+      if (action === "open-marketplace") openMarketplaceView();
       if (action === "open-tutorial") openTutorial();
       if (action === "open-import") void openShellImport();
       if (action === "open-backup-export") openBackupExport();

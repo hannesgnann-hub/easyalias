@@ -52,6 +52,7 @@ import { bindEvents } from "./events";
 import { escapeHtml } from "./html";
 import { scheduleMessageDismissal } from "./messages";
 import { renderSettingsView } from "./settings/view";
+import { renderMarketplaceView } from "./marketplace";
 import { state, suggestionPageSize } from "./state";
 import { renderTutorialModal } from "./tutorial";
 
@@ -64,6 +65,10 @@ export function render() {
   }
   if (state.currentView === "automations") {
     renderAutomationsView();
+    return;
+  }
+  if (state.currentView === "marketplace") {
+    renderMarketplaceView();
     return;
   }
   const aliases = [...state.appState.aliases].sort(compareAliases);
@@ -133,16 +138,7 @@ export function render() {
             <i data-lucide="trash-2"></i>
             ${state.trashEntries.length ? `<span class="header-count" aria-hidden="true">${state.trashEntries.length}</span>` : ""}
           </button>
-          <a
-            class="header-icon-button"
-            id="marketplace-link"
-            href="${marketplaceUrl}"
-            target="_blank"
-            rel="noreferrer"
-            title="Marketplace"
-            aria-label="Open the EasyAlias marketplace in your browser"
-            data-external-link
-          ><i data-lucide="store"></i></a>
+          <button class="header-icon-button" type="button" title="Marketplace" aria-label="Open the marketplace" data-action="open-marketplace"><i data-lucide="store"></i></button>
           <button
             class="header-icon-button"
             type="button"

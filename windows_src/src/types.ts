@@ -110,7 +110,7 @@ export type PickerKind = "file" | "folder";
 
 export type BackupDialogMode = "export" | "import";
 
-export type AppView = "aliases" | "automations" | "settings";
+export type AppView = "aliases" | "automations" | "settings" | "marketplace";
 
 export type ThemePreference = "system" | "light" | "dark";
 

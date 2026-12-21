@@ -32,6 +32,7 @@ mod systemd;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod market_api;
 mod alias_location;
 mod profile;
 mod sync;
@@ -51,6 +52,7 @@ use systemd::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use market_api::*;
 use alias_location::*;
 use profile::*;
 use sync::*;
@@ -215,7 +217,10 @@ fn main() {
             import_shell_aliases,
             export_alias_backup,
             inspect_alias_backup,
-            import_alias_backup
+            import_alias_backup,
+            marketplace_packages,
+            marketplace_package,
+            marketplace_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyAlias");

@@ -27,6 +27,8 @@ const IDENTITY_ATTRIBUTES = [
   "data-action",
   "data-automation-action",
   "data-settings-action",
+  "data-market-action",
+  "data-slug",
   "data-timed-action",
   "data-tutorial-action",
   "data-id",
@@ -54,7 +56,7 @@ const FOCUSABLE =
 const DIALOG_CLOSE =
   '[data-action="close-edit"], [data-action="close-backup"], [data-action="close-trash"], [data-action="close-import"], ' +
   '[data-automation-action="close-editor"], [data-automation-action="close-backup"], [data-automation-action="close-trash"], ' +
-  '[data-automation-action="close-run"], [data-timed-action="close"], [data-tutorial-action="close"]';
+  '[data-automation-action="close-run"], [data-timed-action="close"], [data-tutorial-action="close"], [data-market-action="close-detail"]';
 
 // Open inline popovers and the control that toggles each one closed.
 const POPOVER_TOGGLES =

@@ -36,7 +36,8 @@ Your sponsorship helps me fix bugs, develop new features, and keep EasyAlias fre
 - assign a global keyboard shortcut to an automation and trigger it from anywhere while EasyAlias runs
 - start from built-in workflow templates (Docker, Node, Git, Java, Python) that open in the editor for review
 - open an automation's working directory in an installed terminal app straight from its card
-- import alias and automation packages from the [EasyAlias Marketplace](https://market.easyalias.org) through the regular Import buttons
+- browse the [EasyAlias Marketplace](https://market.easyalias.org) inside the app: the store button opens a list of packages for this system with search and a type filter; a package shows every alias command and automation step, and **Import** hands it to the regular import dialog (community packages need a confirmation first). Login, likes and uploads stay on the website
+- import downloaded marketplace packages through the regular Import buttons
 - switch appearance between Light, Dark, and System, toggle suggestions, and start hidden at login from the Settings view
 - keep running in the Windows system tray after the window is closed, reachable from a tray menu
 - link to the website, marketplace, GitHub repository, EasyAlias subreddit, and sponsor page

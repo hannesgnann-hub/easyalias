@@ -1,5 +1,6 @@
 // Automations view, cards, popovers and its event wiring.
 
+import { openMarketplaceView } from "../marketplace";
 import {
   ArrowDown,
   ArrowLeft,
@@ -456,7 +457,7 @@ export function renderAutomationsView() {
             ${state.automationTrashEntries.length ? `<span class="header-count" aria-hidden="true">${state.automationTrashEntries.length}</span>` : ""}
           </button>
           <button class="header-icon-button automation-create-button" type="button" title="Create automation" aria-label="Create automation" data-automation-action="new" ${state.automationRun?.running ? "disabled" : ""}><i data-lucide="plus"></i></button>
-          <a class="header-icon-button" id="marketplace-link" href="${marketplaceUrl}" target="_blank" rel="noreferrer" title="Marketplace" aria-label="Open the EasyAlias marketplace in your browser" data-external-link><i data-lucide="store"></i></a>
+          <button class="header-icon-button" type="button" title="Marketplace" aria-label="Open the marketplace" data-automation-action="open-marketplace" ${state.automationRun?.running ? "disabled" : ""}><i data-lucide="store"></i></button>
           <button class="header-icon-button" type="button" title="Settings" aria-label="Open settings" data-automation-action="open-settings" ${state.automationRun?.running ? "disabled" : ""}><i data-lucide="settings"></i></button>
           <button class="header-icon-button" type="button" title="Tutorial" aria-label="Open the tutorial" data-automation-action="open-tutorial"><i data-lucide="graduation-cap"></i></button>
         </div>
@@ -710,6 +711,7 @@ export function bindAutomationEvents() {
       const index = Number(button.dataset.stepIndex);
       if (action === "back") closeAutomationsView();
       if (action === "open-settings") openSettingsView();
+      if (action === "open-marketplace") openMarketplaceView();
       if (action === "open-tutorial") openTutorial();
       if (action === "open-backup-export") openAutomationBackupExport();
       if (action === "open-backup-import") openAutomationBackupImport();

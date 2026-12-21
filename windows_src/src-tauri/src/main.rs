@@ -38,6 +38,7 @@ mod schtasks;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod market_api;
 mod profile;
 mod sync;
 mod update;
@@ -59,6 +60,7 @@ use schtasks::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use market_api::*;
 use profile::*;
 use sync::*;
 use update::*;
@@ -225,7 +227,10 @@ fn main() {
             dismiss_command_file_import,
             import_command_files,
             powershell_status,
-            set_powershell_enabled
+            set_powershell_enabled,
+            marketplace_packages,
+            marketplace_package,
+            marketplace_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyAlias");

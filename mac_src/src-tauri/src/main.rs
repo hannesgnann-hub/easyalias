@@ -32,6 +32,7 @@ mod launchd;
 mod settings;
 mod hotkeys;
 mod marketplace;
+mod market_api;
 mod alias_location;
 mod profile;
 mod sync;
@@ -51,6 +52,7 @@ use launchd::*;
 use settings::*;
 use hotkeys::*;
 use marketplace::*;
+use market_api::*;
 use alias_location::*;
 use profile::*;
 use sync::*;
@@ -240,7 +242,10 @@ fn main() {
             import_alias_backup,
             scan_shell_import,
             dismiss_shell_import,
-            import_shell_aliases
+            import_shell_aliases,
+            marketplace_packages,
+            marketplace_package,
+            marketplace_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyAlias");

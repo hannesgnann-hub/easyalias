@@ -110,7 +110,7 @@ export type BackupDialogMode = "export" | "import";
 
 export type AliasFilter = "all" | "favorites" | "git" | "docker" | "navigation" | "build";
 
-export type AppView = "aliases" | "automations" | "settings";
+export type AppView = "aliases" | "automations" | "settings" | "marketplace";
 
 export type ThemePreference = "system" | "light" | "dark";
 

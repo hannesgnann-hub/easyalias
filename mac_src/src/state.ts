@@ -91,7 +91,8 @@ type UiState = {
   syncBusy: boolean;
   syncError: string;
   syncForm: { url: string; port: string; username: string; password: string };
-  settingsReturnView: Exclude<AppView, "settings">;
+  settingsReturnView: "aliases" | "automations";
+  marketplaceReturnView: "aliases" | "automations";
   hotkeyEditorAutomationId: string | null;
   hotkeyDraft: string | null;
   hotkeyCaptureError: string;
@@ -241,6 +242,7 @@ export const state: UiState = {
 
   // Where the "back" button in Settings returns to (whichever view opened it).
   settingsReturnView: "aliases",
+  marketplaceReturnView: "aliases",
 
   // Only one automation card's hotkey-capture popover is open at a time, same
   // pattern as the group and schedule pickers above.

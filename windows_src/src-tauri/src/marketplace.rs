@@ -16,7 +16,7 @@ use crate::*;
 
 pub(crate) const PACKAGE_FORMAT: &str = "easyalias-marketplace-package";
 pub(crate) const PACKAGE_VERSION: u32 = 1;
-const THIS_PLATFORM: &str = "windows";
+pub(crate) const THIS_PLATFORM: &str = "windows";
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct FormatProbe {
